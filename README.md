@@ -1,6 +1,6 @@
-# clean-igrica (v2)
+# DriftingAgent
 
-A tidy, installable rewrite of [clean-igrica](https://github.com/MaliBalavi/clean-igrica): a 2D top-down self-driving car simulator with three ways to train an agent — a genetic algorithm, PPO, and behaviour cloning from human recordings.
+A tidy, installable rewrite of [clean-igrica](https://github.com/MaliBalavi/clean-igrica) (formerly published as `clean-igrica-v2`): a 2D top-down self-driving car simulator with three ways to train an agent — a genetic algorithm, PPO, and behaviour cloning from human recordings.
 
 The original project worked, but it was hard to approach: duplicated constants, wildcard imports, hundreds of lines of commented-out code, broken paths, and a few real bugs. This version keeps every feature while making the code readable, typed, testable and reusable from both the CLI and Python.
 
@@ -29,8 +29,8 @@ The original project worked, but it was hard to approach: duplicated constants, 
 ## Installation
 
 ```bash
-git clone <this-repo> clean-igrica-v2
-cd clean-igrica-v2
+git clone https://github.com/MaliBalavi/DriftingAgent.git
+cd DriftingAgent
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[all]"          # or: .[sim] / .[ga] / .[ppo] / .[tools]
 ```
