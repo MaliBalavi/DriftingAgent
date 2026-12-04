@@ -164,4 +164,10 @@ class LevelEditor:
         config.output_dir.mkdir(parents=True, exist_ok=True)
         path = save_level(level, config.output_dir / f"{config.index}.json")
         print(f"Saved level to {path}")
+        bundled = DATA_DIR / "levels"
+        if path.parent.resolve() != bundled.resolve():
+            print(
+                f"Note: this level is outside the bundled levels folder ({bundled}). "
+                f"Other commands need --level {path} to find it."
+            )
         return path
