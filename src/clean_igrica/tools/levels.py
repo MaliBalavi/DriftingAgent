@@ -1,0 +1,127 @@
+"""Level and recording persistence.
+
+Levels are stored as human-readable JSON.  Legacy ``.pkl`` files are still
+accepted everywhere and can be converted permanently with ``migrate``.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterable, Sequence
+from pathlib import Path
+
+from ..compat import load_legacy_level, load_legacy_recording, migrate_state
+from ..config import DEFAULT_LEVEL
+from ..world import Level
+
+Record = tuple[list[float], list[bool]]
+
+
+def load_level(path: Path | str) -> Level:
+    """Load a ``.json`` level or convert a legacy ``.pkl`` one on the fly."""
+    path = Path(path)
+    if not path.exists():
+        raise FileNotFoundError(f"Level not found: {path}")
+    if path.suffix.lower() == ".json":
+        with path.open(encoding="utf-8") as handle:
+            return Level.from_dict(json.load(handle))
+    if path.suffix.lower() == ".pkl":
+        return load_legacy_level(path)
+    raise ValueError(f"Unsupported level format: {path.suffix} (use .json or .pkl)")
+
+
+def save_level(level: Level, path: Path | str) -> Path:
+    """Write ``level`` as JSON, creating parent directories."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8") as handle:
+        json.dump(level.to_dict(), handle, indent=2)
+    return path
+
+
+def load_recording(path: Path | str) -> list[Record]:
+    """Load a recording; legacy states are migrated to the current scaling."""
+    path = Path(path)
+    if not path.exists():
+        raise FileNotFoundError(f"Recording not found: {path}")
+    if path.suffix.lower() == ".json":
+        with path.open(encoding="utf-8") as handle:
+            raw = json.load(handle)
+        return [
+            ([float(v) for v in item["state"]], [bool(v) for v in item["action"]]) for item in raw
+        ]
+    if path.suffix.lower() == ".pkl":
+        return [(migrate_state(state), actions) for state, actions in load_legacy_recording(path)]
+    raise ValueError(f"Unsupported recording format: {path.suffix}")
+
+
+def save_recording(records: Iterable[Record], path: Path | str) -> Path:
+    """Store ``(state, action)`` pairs as JSON."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = [
+        {"state": [float(v) for v in state], "action": [bool(v) for v in action]}
+        for state, action in records
+    ]
+    with path.open("w", encoding="utf-8") as handle:
+        json.dump(payload, handle)
+    return path
+
+
+def migrate_legacy_levels(source: Path | str, destination: Path | str) -> list[Path]:
+    """Convert every ``.pkl`` level in ``source`` into JSON in ``destination``."""
+    source, destination = Path(source), Path(destination)
+    destination.mkdir(parents=True, exist_ok=True)
+    written = []
+    for path in sorted(source.glob("*.pkl")):
+        target = destination / f"{path.stem}.json"
+        save_level(load_legacy_level(path), target)
+        written.append(target)
+    return written
+
+
+def migrate_legacy_recordings(source: Path | str, destination: Path | str) -> list[Path]:
+    """Convert every ``.pkl`` recording in ``source`` into JSON."""
+    source, destination = Path(source), Path(destination)
+    destination.mkdir(parents=True, exist_ok=True)
+    written = []
+    for path in sorted(source.glob("*.pkl")):
+        target = destination / f"{path.stem}.json"
+        save_recording(load_recording(path), target)
+        written.append(target)
+    return written
+
+
+def collect_recordings(directory: Path | str) -> list[Record]:
+    """Load and concatenate all recordings in a directory."""
+    directory = Path(directory)
+    records: list[Record] = []
+    for path in sorted(directory.glob("*.json")) + sorted(directory.glob("*.pkl")):
+        records.extend(load_recording(path))
+    return records
+
+
+def describe_level(level: Level) -> str:
+    return (
+        f"{level.name}: {len(level.walls)} walls, {len(level.checkpoints)} checkpoints, "
+        f"{int(level.proportions[0])}x{int(level.proportions[1])} @ {level.fps} FPS"
+    )
+
+
+def describe_recording(records: Sequence[Record]) -> str:
+    counts = [sum(bool(action[i]) for _, action in records) for i in range(4)]
+    return f"{len(records)} frames (gas/brake/left/right = {counts})"
+
+
+__all__ = [
+    "DEFAULT_LEVEL",
+    "load_level",
+    "save_level",
+    "load_recording",
+    "save_recording",
+    "collect_recordings",
+    "migrate_legacy_levels",
+    "migrate_legacy_recordings",
+    "describe_level",
+    "describe_recording",
+]

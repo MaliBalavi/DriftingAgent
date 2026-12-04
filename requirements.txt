@@ -1,0 +1,11 @@
+# Core simulator: no third-party dependencies.
+# Install what you need with `pip install -e ".[all]"`.
+pygame>=2.5            # rendering, level editor, recorder, replay
+torch>=2.0             # GA policy, PPO, supervised training
+gymnasium>=1.0         # PPO environment
+stable-baselines3>=2.1 # PPO algorithm
+matplotlib>=3.7        # fitness plots
+
+# Development
+pytest>=8.0
+ruff>=0.4
