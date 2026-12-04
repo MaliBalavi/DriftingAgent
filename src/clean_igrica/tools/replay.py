@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..config import SimulationConfig
-from ..tools.levels import load_level, load_recording
+from ..tools.levels import load_level, load_recording, load_recording_meta
 from ..world import Simulation
 
 
@@ -64,19 +64,46 @@ def replay(
     *,
     config: SimulationConfig = SimulationConfig(),
     fps: int = 30,
+    verify: bool = True,
 ) -> float:
-    """Replay a recording and return the accumulated reward."""
+    """Replay a recording and return the accumulated reward.
+
+    New recordings store the exact car pose and level, so the run is
+    reproduced from frame 0.  ``verify`` checks each simulated observation
+    against the recorded one and reports the first divergence.
+    """
     import pygame
 
     level, simulation, screen, clock, font = _prepare(level_path, config)
     records = load_recording(recording_path)
+    recorded_level, pose = load_recording_meta(recording_path)
+
+    if recorded_level and Path(recorded_level).name != Path(level_path).name:
+        print(
+            f"Warning: recording was made on '{recorded_level}' but replaying on "
+            f"'{level_path}'. Pass --level {recorded_level} to see the original run."
+        )
+    if pose is None:
+        print(
+            "Warning: this recording has no stored pose (legacy format); "
+            "starting from the level spawn may not reproduce the run."
+        )
+    else:
+        simulation.restore(pose)
+
     total_reward = 0.0
+    divergence: tuple[int, float] | None = None
     print(f"Replaying {len(records)} frames from {recording_path}")
 
     try:
-        for _, action in records:
+        for index, (state, action) in enumerate(records):
             if _quit_requested():
                 break
+            if verify and divergence is None:
+                simulated = simulation.observe()
+                difference = max(abs(a - b) for a, b in zip(simulated, state, strict=True))
+                if difference > 0.01:
+                    divergence = (index, difference)
             result = simulation.step(action)
             total_reward += result.reward
             simulation.render()
@@ -86,10 +113,19 @@ def replay(
             pygame.display.flip()
             clock.tick(fps)
             if result.terminated or result.truncated:
-                print("Episode finished - resetting.")
-                simulation.reset()
+                print(f"Episode ended at frame {index}.")
+                break
     finally:
         pygame.quit()
+
+    if divergence is not None:
+        index, difference = divergence
+        print(
+            f"Warning: replay diverged from the recording at frame {index} "
+            f"(max observation difference {difference:.4f})."
+        )
+    else:
+        print("Replay matches the recorded observations.")
 
     print(f"Replay ended. Total reward: {total_reward:.3f}")
     return total_reward

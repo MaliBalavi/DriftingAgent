@@ -127,7 +127,8 @@ tests/               dependency-free unit tests
 ## Data and backward compatibility
 
 - Levels are JSON (`data/levels/*.json`). The original `.pkl` levels are bundled under `data/legacy/` and can be loaded directly or converted with `clean-igrica migrate levels`.
-- Recordings are JSON lists of `{"state": [...], "action": [...]}`. Legacy recordings are accepted and their states are migrated to the corrected ray normalisation on load.
+- Recordings are JSON with a `frames` list of `{"state": [...], "action": [...], "pose": {...}}` plus the `level` they were made on. Replay restores the stored pose and checks every simulated observation against the recording, printing a warning if they diverge.
+- Legacy recordings are accepted and their states are migrated to the corrected ray normalisation on load. They contain no pose, so replay warns that it starts from the level spawn and may not reproduce the original run. This is why old recordings can look different from what you drove — re-record with `clean-igrica record` for faithful playback.
 - Old GA checkpoints (plain `state_dict`) load fine; new checkpoints additionally store architecture metadata.
 
 ## Development

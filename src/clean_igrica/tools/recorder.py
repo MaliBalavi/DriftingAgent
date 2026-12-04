@@ -52,6 +52,7 @@ class Recorder:
         font = pygame.font.Font(None, 36)
 
         records: list[tuple[list[float], list[bool]]] = []
+        poses = []
         running = True
         try:
             for _ in range(config.max_steps):
@@ -65,6 +66,7 @@ class Recorder:
 
                 action = self._keyboard_action(pygame.key.get_pressed())
                 records.append((simulation.observe(), action))
+                poses.append(simulation.car.pose())
                 result = simulation.step(action)
 
                 simulation.render()
@@ -87,6 +89,11 @@ class Recorder:
         config.output_dir.mkdir(parents=True, exist_ok=True)
         existing = {path.stem for path in config.output_dir.glob("*")}
         number = next(i for i in itertools.count(1) if str(i) not in existing)
-        path = save_recording(records, config.output_dir / f"{number}.json")
+        path = save_recording(
+            records,
+            config.output_dir / f"{number}.json",
+            poses=poses,
+            level=config.level,
+        )
         print(f"Saved {len(records)} frames to {path}")
         return path

@@ -126,6 +126,32 @@ class Level:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class CarPose:
+    """Complete instantaneous car state, enough to resume a replay exactly."""
+
+    x: float
+    y: float
+    ori: float
+    vx: float
+    vy: float
+    friction: float
+
+    def to_dict(self) -> dict[str, float]:
+        return {
+            "x": self.x,
+            "y": self.y,
+            "ori": self.ori,
+            "vx": self.vx,
+            "vy": self.vy,
+            "friction": self.friction,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, float]) -> CarPose:
+        return cls(**{field: float(data[field]) for field in cls.__dataclass_fields__})
+
+
 @dataclass
 class Car:
     """A car with simple thrust / friction physics."""
@@ -156,6 +182,25 @@ class Car:
         self.rfx = self.rfy = 0.0
         self.ax = self.ay = 0.0
         self.friction = self.base_friction
+
+    def pose(self) -> CarPose:
+        """Snapshot the full physical state (for faithful replays)."""
+        return CarPose(
+            x=self.x,
+            y=self.y,
+            ori=self.ori,
+            vx=self.vx,
+            vy=self.vy,
+            friction=self.friction,
+        )
+
+    def restore(self, pose: CarPose) -> None:
+        """Restore a previously snapshotted physical state."""
+        self.x, self.y, self.ori = pose.x, pose.y, pose.ori
+        self.vx, self.vy = pose.vx, pose.vy
+        self.friction = pose.friction
+        self.rfx = self.rfy = 0.0
+        self.ax = self.ay = 0.0
 
     # -- controls -----------------------------------------------------------
     def apply_actions(self, actions: Sequence[bool]) -> None:
@@ -274,6 +319,16 @@ class Simulation:
         self.score = 0
         self.running = True
         self.chosen_walls: list[Segment] = list(self.level.walls)
+        return self._observation(self._sense()[0])
+
+    def restore(self, pose: CarPose) -> list[float]:
+        """Resume from an exact recorded pose instead of the level spawn."""
+        self.car.restore(pose)
+        self.check_number = 0
+        self.steps = 0
+        self.score = 0
+        self.running = True
+        self.chosen_walls = list(self.level.walls)
         return self._observation(self._sense()[0])
 
     def _sense(self) -> tuple[list[float], list[float]]:

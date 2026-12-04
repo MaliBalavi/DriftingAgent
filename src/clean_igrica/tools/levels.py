@@ -12,7 +12,7 @@ from pathlib import Path
 
 from ..compat import load_legacy_level, load_legacy_recording, migrate_state
 from ..config import DEFAULT_LEVEL
-from ..world import Level
+from ..world import CarPose, Level
 
 Record = tuple[list[float], list[bool]]
 
@@ -39,6 +39,11 @@ def save_level(level: Level, path: Path | str) -> Path:
     return path
 
 
+def _frames(raw) -> list[dict]:
+    """Accept both the old plain-list format and the new dict format."""
+    return raw["frames"] if isinstance(raw, dict) else raw
+
+
 def load_recording(path: Path | str) -> list[Record]:
     """Load a recording; legacy states are migrated to the current scaling."""
     path = Path(path)
@@ -48,21 +53,69 @@ def load_recording(path: Path | str) -> list[Record]:
         with path.open(encoding="utf-8") as handle:
             raw = json.load(handle)
         return [
-            ([float(v) for v in item["state"]], [bool(v) for v in item["action"]]) for item in raw
+            ([float(v) for v in item["state"]], [bool(v) for v in item["action"]])
+            for item in _frames(raw)
         ]
     if path.suffix.lower() == ".pkl":
         return [(migrate_state(state), actions) for state, actions in load_legacy_recording(path)]
     raise ValueError(f"Unsupported recording format: {path.suffix}")
 
 
-def save_recording(records: Iterable[Record], path: Path | str) -> Path:
-    """Store ``(state, action)`` pairs as JSON."""
+def load_recording_meta(path: Path | str) -> tuple[str | None, CarPose | None]:
+    """Return the level path and starting car pose stored with a recording.
+
+    Older recordings contain neither; in that case replay must fall back to
+    the level spawn, which may not reproduce the original run.
+    """
+    path = Path(path)
+    if path.suffix.lower() != ".json" or not path.exists():
+        return None, None
+    with path.open(encoding="utf-8") as handle:
+        raw = json.load(handle)
+    if not isinstance(raw, dict):
+        return None, None
+    pose = None
+    for frame in _frames(raw):
+        if "pose" in frame:
+            pose = CarPose.from_dict(frame["pose"])
+            break
+    return raw.get("level"), pose
+
+
+def save_recording(
+    records: Iterable[Record],
+    path: Path | str,
+    *,
+    poses: Sequence[CarPose | None] | None = None,
+    level: Path | str | None = None,
+) -> Path:
+    """Store ``(state, action)`` pairs as JSON.
+
+    New recordings also store the full car pose per frame and the level they
+    were recorded on, which lets replay reproduce the run exactly.
+    """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    payload = [
-        {"state": [float(v) for v in state], "action": [bool(v) for v in action]}
-        for state, action in records
-    ]
+    items = list(records)
+    pose_list: list[CarPose | None] = list(poses) if poses is not None else [None] * len(items)
+    if len(pose_list) != len(items):
+        raise ValueError("poses must have the same length as records")
+
+    frames = []
+    for (state, action), pose in zip(items, pose_list, strict=True):
+        frame = {
+            "state": [float(v) for v in state],
+            "action": [bool(v) for v in action],
+        }
+        if pose is not None:
+            frame["pose"] = pose.to_dict()
+        frames.append(frame)
+
+    payload = {
+        "format": "clean-igrica-recording/2",
+        "level": str(level) if level is not None else None,
+        "frames": frames,
+    }
     with path.open("w", encoding="utf-8") as handle:
         json.dump(payload, handle)
     return path
@@ -118,6 +171,7 @@ __all__ = [
     "load_level",
     "save_level",
     "load_recording",
+    "load_recording_meta",
     "save_recording",
     "collect_recordings",
     "migrate_legacy_levels",

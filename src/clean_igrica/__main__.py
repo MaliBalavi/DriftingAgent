@@ -83,7 +83,7 @@ def _record(args: argparse.Namespace) -> None:
 def _replay(args: argparse.Namespace) -> None:
     from .tools.replay import replay
 
-    replay(args.level, args.recording, fps=args.fps)
+    replay(args.level, args.recording, fps=args.fps, verify=not args.no_verify)
 
 
 def _drive(args: argparse.Namespace) -> None:
@@ -199,6 +199,9 @@ def build_parser() -> argparse.ArgumentParser:
     replay_parser.add_argument("recording", type=Path)
     replay_parser.add_argument("--level", type=Path, default=DEFAULT_LEVEL)
     replay_parser.add_argument("--fps", type=int, default=30)
+    replay_parser.add_argument(
+        "--no-verify", action="store_true", help="Skip observation-matching check"
+    )
     replay_parser.set_defaults(func=_replay)
 
     drive = subparsers.add_parser("drive", help="Drive the car manually")
