@@ -11,14 +11,16 @@ from ..tools.levels import resolve_levels
 def evaluate(
     *,
     agent: str,
-    model_path: Path | str,
+    model_path: Path | str | None = None,
     level_paths: Sequence[Path | str],
     episodes: int = 1,
     max_steps: int = 1_500,
     threshold: float = 0.5,
     device: str = "auto",
 ) -> list[dict]:
-    """Run ``agent`` (``ga`` or ``ppo``) on each level and return per-level scores."""
+    """Run ``agent`` (``ga``, ``ppo`` or ``heuristic``) on each level."""
+    if agent != "heuristic" and model_path is None:
+        raise ValueError(f"The {agent} agent needs a model path.")
     from stable_baselines3 import PPO
 
     from ..training.ga import run_model
@@ -77,6 +79,29 @@ def evaluate(
                     "steps": steps,
                 }
             )
+        elif agent == "heuristic":
+            from ..agents import DistanceHeuristic
+            from ..config import SimulationConfig
+            from ..tools.levels import load_level
+            from ..world import Simulation
+
+            controller = DistanceHeuristic()
+            for _ in range(episodes):
+                simulation = Simulation(
+                    load_level(path), config=SimulationConfig(max_steps=max_steps)
+                )
+                simulation.reset()
+                episode_reward = controller.run_episode(simulation, max_steps=max_steps)
+                results.append(
+                    {
+                        "agent": "heuristic",
+                        "model": "pure-math",
+                        "level": str(path),
+                        "reward": episode_reward,
+                        "score": simulation.score,
+                        "steps": simulation.steps,
+                    }
+                )
         else:
             raise ValueError(f"Unknown agent: {agent}")
 

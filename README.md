@@ -1,8 +1,9 @@
 # DriftingAgent
 
-**DriftingAgent** is a self-driving car simulator with three ways to train an
-agent: a genetic algorithm (GA), reinforcement learning with PPO, and imitation
-learning (behaviour cloning) from human recordings.
+**DriftingAgent** is a self-driving car simulator with four kinds of agents: a
+genetic algorithm (GA), reinforcement learning with PPO, imitation learning
+(behaviour cloning) from human recordings, and a pure-math wall-clearance
+controller that needs no training at all.
 
 ## Features
 
@@ -15,6 +16,9 @@ learning (behaviour cloning) from human recordings.
   reward curriculum that advances when learning plateaus.
 - **Imitation learning** — behaviour cloning from human demonstrations, with
   optional balancing of rare steering/braking frames.
+- **Pure-math agent** — a potential-field driver that brakes by stopping
+  distance and steers towards the heading with the best wall clearance /
+  checkpoint alignment. No model file, no training, just geometry.
 - **Tools** — interactive level editor, recorder, replay, manual drive, fitness
   plots, plus multi-level training and evaluation.
 
@@ -47,6 +51,11 @@ drifting-agent ppo train --levels src/drifting_agent/data/levels/10.json \
   --model models/ppo_model --epochs 2
 drifting-agent supervised --recordings src/drifting_agent/data/recordings --epochs 20
 
+# Pure-math driver: no model needed - brake on wall distance, steer on clearance
+drifting-agent heuristic run --level src/drifting_agent/data/levels/11.json --steps 500
+drifting-agent evaluate --agent heuristic \
+  --levels src/drifting_agent/data/levels/10.json src/drifting_agent/data/levels/11.json
+
 drifting-agent drive --level src/drifting_agent/data/levels/11.json
 drifting-agent record --level src/drifting_agent/data/levels/11.json
 drifting-agent replay src/drifting_agent/data/recordings/1.json --level src/drifting_agent/data/levels/11.json
@@ -70,11 +79,12 @@ drifting-agent levels
 | `drifting-agent ppo train` | Train PPO (multi-level via `--levels`) |
 | `drifting-agent ppo run` | Watch a trained PPO policy |
 | `drifting-agent supervised` | Behaviour cloning from recordings |
+| `drifting-agent heuristic run` | Watch/score the pure-math wall-clearance agent (`--brake-margin`, `--wall-weight`, `--goal-weight`) |
 | `drifting-agent record` | Record WASD/Space demonstrations |
 | `drifting-agent replay` | Replay a recording (verifies against recorded observations) |
 | `drifting-agent drive` | Manual driving |
 | `drifting-agent editor` | Draw walls / spawn / checkpoints |
-| `drifting-agent evaluate` | Evaluate a GA/PPO model across levels |
+| `drifting-agent evaluate` | Evaluate a GA/PPO model or the pure-math heuristic across levels |
 | `drifting-agent levels` | List available levels |
 | `drifting-agent plot` | Plot GA fitness |
 | `drifting-agent migrate` | Convert legacy `.pkl` levels / recordings |
@@ -83,13 +93,20 @@ drifting-agent levels
 Python API equivalent of the CLI:
 
 ```python
+from drifting_agent.agents import DistanceHeuristic
 from drifting_agent.tools.levels import load_level
 from drifting_agent.world import Simulation
 
 sim = Simulation(load_level("src/drifting_agent/data/levels/11.json"))
 observation = sim.reset()
-result = sim.step([True, False, False, False])  # gas
+result = sim.step([True, False, False, False])  # gas: manual action
 print(result.reward, result.info)
+
+# Or let the pure-math agent drive:
+sim.reset()
+controller = DistanceHeuristic()
+reward = controller.run_episode(sim, max_steps=1_500)
+print(reward, sim.score)
 ```
 
 ## Architecture
@@ -100,7 +117,7 @@ src/drifting_agent/
   geometry.py        Segment, intersection math, ray casting, quadrant helpers
   world.py           Level, Car, Simulation, StepResult
   rewards.py         three reward stages + plateau-driven curriculum
-  agents/            PolicyNet, Population, batched forward pass
+  agents/            PolicyNet, Population, batched forward pass, pure-math heuristic
   envs/              gymnasium adapter + legacy gym adapter
   training/          ga.py, ppo.py, supervised.py, evaluate.py
   tools/             levels, editor, recorder, replay, plotter

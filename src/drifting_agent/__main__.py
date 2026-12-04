@@ -138,18 +138,45 @@ def _editor(args: argparse.Namespace) -> None:
     ).run()
 
 
+def _heuristic_run(args: argparse.Namespace) -> None:
+    from .agents.heuristic import run as run_heuristic
+
+    run_heuristic(
+        args.level,
+        episodes=args.episodes,
+        max_steps=args.steps,
+        brake_margin=args.brake_margin,
+        brake_speed_gain=args.brake_speed_gain,
+        lookahead=args.lookahead,
+        wall_weight=args.wall_weight,
+        goal_weight=args.goal_weight,
+        device=args.device,
+        visualize=not args.headless,
+    )
+
+
 def _evaluate(args: argparse.Namespace) -> None:
     from .training.evaluate import evaluate
 
-    results = evaluate(
-        agent=args.agent,
-        model_path=args.model,
-        level_paths=args.levels if args.levels else [args.level],
-        episodes=args.episodes,
-        max_steps=args.steps,
-        threshold=args.threshold,
-        device=args.device,
-    )
+    if args.agent == "heuristic":
+        results = evaluate(
+            agent="heuristic",
+            level_paths=args.levels if args.levels else [args.level],
+            episodes=args.episodes,
+            max_steps=args.steps,
+        )
+    else:
+        if args.model is None:
+            raise SystemExit(f"--model is required for the {args.agent} agent")
+        results = evaluate(
+            agent=args.agent,
+            model_path=args.model,
+            level_paths=args.levels if args.levels else [args.level],
+            episodes=args.episodes,
+            max_steps=args.steps,
+            threshold=args.threshold,
+            device=args.device,
+        )
     for result in results:
         print(
             f"{result['agent']} {result['model']} on {Path(result['level']).name}: "
@@ -206,7 +233,10 @@ def _show(args: argparse.Namespace) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="drifting-agent",
-        description="Self-driving car simulator with GA, PPO and imitation learning.",
+        description=(
+            "Self-driving car simulator with GA, PPO, imitation learning "
+            "and a pure-math agent."
+        ),
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -307,9 +337,28 @@ def build_parser() -> argparse.ArgumentParser:
     plot.add_argument("--output", type=Path, default=Path("models_plot.png"))
     plot.set_defaults(func=_plot)
 
+    heuristic = subparsers.add_parser("heuristic", help="Pure-math wall-clearance driving agent")
+    heuristic_sub = heuristic.add_subparsers(dest="heuristic_command", required=True)
+    heuristic_run = heuristic_sub.add_parser("run", help="Drive the car with the pure-math agent")
+    heuristic_run.add_argument("--level", type=Path, default=DEFAULT_LEVEL)
+    heuristic_run.add_argument("--episodes", type=int, default=1)
+    heuristic_run.add_argument("--steps", type=int, default=1_500)
+    heuristic_run.add_argument("--brake-margin", type=float, default=40.0)
+    heuristic_run.add_argument("--brake-speed-gain", type=float, default=2.0)
+    heuristic_run.add_argument("--lookahead", type=float, default=120.0)
+    heuristic_run.add_argument("--wall-weight", type=float, default=1.0)
+    heuristic_run.add_argument("--goal-weight", type=float, default=1.0)
+    heuristic_run.add_argument("--device", default="auto", choices=("auto", "cpu", "cuda"))
+    heuristic_run.add_argument(
+        "--headless", action="store_true", help="No pygame window; just score it"
+    )
+    heuristic_run.set_defaults(func=_heuristic_run)
+
     evaluate = subparsers.add_parser("evaluate", help="Evaluate a trained agent on levels")
-    evaluate.add_argument("--agent", choices=("ga", "ppo"), required=True)
-    evaluate.add_argument("--model", type=Path, required=True)
+    evaluate.add_argument("--agent", choices=("ga", "ppo", "heuristic"), required=True)
+    evaluate.add_argument(
+        "--model", type=Path, default=None, help="Required for ga/ppo, unused for heuristic"
+    )
     evaluate.add_argument("--levels", type=Path, nargs="+", default=None)
     evaluate.add_argument("--level", type=Path, default=DEFAULT_LEVEL)
     evaluate.add_argument("--episodes", type=int, default=1)

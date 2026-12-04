@@ -18,6 +18,7 @@ def test_parser_builds_all_commands() -> None:
         "drive",
         "editor",
         "plot",
+        "heuristic",
         "evaluate",
         "levels",
         "migrate",
