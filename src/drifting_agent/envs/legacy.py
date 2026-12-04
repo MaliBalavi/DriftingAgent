@@ -1,7 +1,7 @@
 """Compatibility wrapper with the original project's old gym API.
 
 The GA scripts used ``step() -> (state, reward, done, steps, score)``.  New code
-should use :class:`~clean_igrica.world.Simulation` directly, but this adapter
+should use :class:`~drifting_agent.world.Simulation` directly, but this adapter
 keeps any external scripts that expect the old signature working.
 """
 

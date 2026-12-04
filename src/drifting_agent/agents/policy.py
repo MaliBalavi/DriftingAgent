@@ -80,7 +80,7 @@ class PolicyNet(nn.Module):
         path.parent.mkdir(parents=True, exist_ok=True)
         torch.save(
             {
-                "format": "clean-igrica-policy/1",
+                "format": "drifting-agent-policy/1",
                 "input_size": self.input_size,
                 "hidden": [layer.out_features for layer in self.layers[:-1]],
                 "state_dict": self.state_dict(),
@@ -111,15 +111,16 @@ class PolicyNet(nn.Module):
     # -- evaluation ---------------------------------------------------------
     def run_episode(
         self,
-        make_sim: Callable[[], Simulation],
+        make_sim: Callable[[int], Simulation],
         *,
         threshold: float = 0.5,
         max_steps: int = 1_500,
         device: str = "cpu",
         on_step: Callable[[Simulation], None] | None = None,
+        episode_index: int = 0,
     ) -> float:
         """Run one episode and return its total reward."""
-        simulation = make_sim()
+        simulation = make_sim(episode_index)
         observation = simulation.reset()
         total_reward = 0.0
         device = "cpu" if device == "auto" else device

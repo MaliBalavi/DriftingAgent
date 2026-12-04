@@ -1,4 +1,4 @@
-"""Command-line interface: ``python -m clean_igrica <command>``."""
+"""Command-line interface: ``python -m drifting_agent <command>``."""
 
 from __future__ import annotations
 
@@ -20,25 +20,38 @@ from .config import (
 
 
 def _ga(args: argparse.Namespace) -> None:
+    from .tools.levels import resolve_levels
     from .training.ga import train
 
     config = GAConfig(
         population_size=args.pop_size,
-        generations=args.generations,
+        generations=args.generations if args.generations is not None else args.epochs,
         steps_per_episode=args.steps,
         mutation_rate=args.mutation_rate,
         mutation_strength=args.mutation_strength,
         elite_fraction=args.elite_fraction,
         device=args.device,
     )
-    train(
-        level_path=args.level,
-        models_dir=args.models_dir,
-        config=config,
-        resume_from=args.resume,
-        device=args.device,
-        batched=args.batched,
-    )
+    if args.levels:
+        paths = resolve_levels(args.levels)
+        train(
+            levels=paths,
+            models_dir=args.models_dir,
+            config=config,
+            resume_from=args.resume,
+            device=args.device,
+            batched=args.batched,
+            level_mode=args.level_mode,
+        )
+    else:
+        train(
+            level_path=args.level,
+            models_dir=args.models_dir,
+            config=config,
+            resume_from=args.resume,
+            device=args.device,
+            batched=args.batched,
+        )
 
 
 def _ga_run(args: argparse.Namespace) -> None:
@@ -46,11 +59,12 @@ def _ga_run(args: argparse.Namespace) -> None:
 
     run_model(
         model_path=args.model,
-        level_path=args.level,
+        levels=args.levels if args.levels else [args.level],
         max_steps=args.steps,
         threshold=args.threshold,
         device=args.device,
         visualize=not args.headless,
+        episodes=args.episodes,
     )
 
 
@@ -59,8 +73,14 @@ def _ppo_train(args: argparse.Namespace) -> None:
 
     train(
         model_path=args.model,
-        level_path=args.level,
-        config=PPOConfig(total_timesteps=args.timesteps, device=args.device),
+        level_path=args.level if not args.levels else None,
+        config=PPOConfig(
+            total_timesteps=args.timesteps
+            if args.timesteps is not None
+            else PPOConfig.total_timesteps,
+            device=args.device,
+        ),
+        levels=args.levels,
     )
 
 
@@ -118,6 +138,36 @@ def _editor(args: argparse.Namespace) -> None:
     ).run()
 
 
+def _evaluate(args: argparse.Namespace) -> None:
+    from .training.evaluate import evaluate
+
+    results = evaluate(
+        agent=args.agent,
+        model_path=args.model,
+        level_paths=args.levels if args.levels else [args.level],
+        episodes=args.episodes,
+        max_steps=args.steps,
+        threshold=args.threshold,
+        device=args.device,
+    )
+    for result in results:
+        print(
+            f"{result['agent']} {result['model']} on {Path(result['level']).name}: "
+            f"reward {result['reward']:.3f}, score {result['score']}"
+        )
+
+
+def _levels(args: argparse.Namespace) -> None:
+    from .tools.levels import describe_level, load_level, resolve_levels
+
+    levels = resolve_levels(
+        [args.dir] if args.dir is not None else [DEFAULT_LEVEL],
+        recursive=args.recursive,
+    )
+    for level_path in levels:
+        print(describe_level(load_level(level_path)))
+
+
 def _plot(args: argparse.Namespace) -> None:
     from .tools.plotter import collect_models, plot_fitness
 
@@ -155,7 +205,7 @@ def _show(args: argparse.Namespace) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="clean-igrica",
+        prog="drifting-agent",
         description="Self-driving car simulator with GA, PPO and imitation learning.",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -166,7 +216,8 @@ def build_parser() -> argparse.ArgumentParser:
     ga.add_argument("--level", type=Path, default=DEFAULT_LEVEL)
     ga.add_argument("--models-dir", type=Path, default=DEFAULT_MODELS_DIR)
     ga.add_argument("--resume", type=Path, default=None)
-    ga.add_argument("--generations", type=int, default=GAConfig.generations)
+    ga.add_argument("--generations", type=int, default=None)
+    ga.add_argument("--epochs", type=int, default=None, help="Alias for --generations")
     ga.add_argument("--pop-size", type=int, default=GAConfig.population_size)
     ga.add_argument("--steps", type=int, default=GAConfig.steps_per_episode)
     ga.add_argument("--mutation-rate", type=float, default=GAConfig.mutation_rate)
@@ -174,6 +225,14 @@ def build_parser() -> argparse.ArgumentParser:
     ga.add_argument("--elite-fraction", type=float, default=GAConfig.elite_fraction)
     ga.add_argument("--device", default="auto", choices=("auto", "cpu", "cuda"))
     ga.add_argument("--batched", action="store_true", help="Evaluate the whole population at once")
+    ga.add_argument("--levels", type=Path, nargs="+", default=None, help="Tracks to train on")
+    ga.add_argument(
+        "--level-mode",
+        choices=("rotate", "all"),
+        default="rotate",
+        help="How multiple levels are used: rotate per individual, or average fitness",
+    )
+    ga.add_argument("--seed", type=int, default=GAConfig.seed)
     ga.set_defaults(func=_ga)
     ga_sub = ga.add_subparsers(dest="ga_command")
     ga_run = ga_sub.add_parser("run", help="Watch or evaluate a saved GA policy")
@@ -183,6 +242,8 @@ def build_parser() -> argparse.ArgumentParser:
     ga_run.add_argument("--threshold", type=float, default=0.5)
     ga_run.add_argument("--device", default="auto", choices=("auto", "cpu", "cuda"))
     ga_run.add_argument("--headless", action="store_true", help="No pygame window; just score it")
+    ga_run.add_argument("--levels", type=Path, nargs="+", default=None, help="Tracks to run on")
+    ga_run.add_argument("--episodes", type=int, default=1, help="Runs per level")
     ga_run.set_defaults(func=_ga_run)
 
     # -- PPO ----------------------------------------------------------------
@@ -192,6 +253,10 @@ def build_parser() -> argparse.ArgumentParser:
     ppo_train.add_argument("--model", type=Path, default=Path("models/ppo_model"))
     ppo_train.add_argument("--level", type=Path, default=DEFAULT_LEVEL)
     ppo_train.add_argument("--timesteps", type=int, default=PPOConfig.total_timesteps)
+    ppo_train.add_argument(
+        "--epochs", type=int, default=None, dest="timesteps", help="Alias for --timesteps"
+    )
+    ppo_train.add_argument("--levels", type=Path, nargs="+", default=None)
     ppo_train.add_argument("--device", default="auto", choices=("auto", "cpu", "cuda"))
     ppo_train.set_defaults(func=_ppo_train)
     ppo_run = ppo_sub.add_parser("run", help="Watch a trained PPO policy")
@@ -241,6 +306,25 @@ def build_parser() -> argparse.ArgumentParser:
     plot.add_argument("--models-dir", type=Path, default=DEFAULT_MODELS_DIR)
     plot.add_argument("--output", type=Path, default=Path("models_plot.png"))
     plot.set_defaults(func=_plot)
+
+    evaluate = subparsers.add_parser("evaluate", help="Evaluate a trained agent on levels")
+    evaluate.add_argument("--agent", choices=("ga", "ppo"), required=True)
+    evaluate.add_argument("--model", type=Path, required=True)
+    evaluate.add_argument("--levels", type=Path, nargs="+", default=None)
+    evaluate.add_argument("--level", type=Path, default=DEFAULT_LEVEL)
+    evaluate.add_argument("--episodes", type=int, default=1)
+    evaluate.add_argument("--steps", type=int, default=1_500)
+    evaluate.add_argument("--threshold", type=float, default=0.5)
+    evaluate.add_argument("--device", default="auto", choices=("auto", "cpu", "cuda"))
+    evaluate.add_argument(
+        "--headless", action="store_true", default=True, help="Evaluation never renders"
+    )
+    evaluate.set_defaults(func=_evaluate)
+
+    levels_parser = subparsers.add_parser("levels", help="List available levels")
+    levels_parser.add_argument("--dir", type=Path, default=DEFAULT_LEVEL.parent)
+    levels_parser.add_argument("--recursive", action="store_true")
+    levels_parser.set_defaults(func=_levels)
 
     migrate = subparsers.add_parser("migrate", help="Convert legacy pickle data to JSON")
     migrate.add_argument("kind", choices=("levels", "recordings"))

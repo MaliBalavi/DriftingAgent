@@ -6,6 +6,7 @@ from pathlib import Path
 
 from ..config import PPOConfig
 from ..envs.ppo import CarRacingEnv, env_factory
+from ..tools.levels import load_level, resolve_levels
 
 
 def resolve_device(device: str) -> str:
@@ -19,16 +20,39 @@ def resolve_device(device: str) -> str:
 def train(
     *,
     model_path: Path | str,
-    level_path: Path | str,
+    level_path: Path | str | None = None,
     config: PPOConfig = PPOConfig(),
+    levels: list[Path] | None = None,
 ) -> Path:
-    """Train (or resume) a PPO model and save it on completion / Ctrl-C."""
+    """Train (or resume) a PPO model and save it on completion / Ctrl-C.
+
+    ``levels`` lists the tracks to train on; ``level_path`` keeps working for a
+    single track.  With several tracks the training uses a vectorised environment
+    holding one instance per track.
+    """
     from stable_baselines3 import PPO
 
     model_path = Path(model_path)
     model_path.parent.mkdir(parents=True, exist_ok=True)
-    env = env_factory(level_path)
+
+    paths = [level_path] if level_path is not None else list(levels or [])
+    level_objects = [load_level(path) for path in resolve_levels(paths, recursive=True)]
+    if not level_objects:
+        raise ValueError("PPO training needs at least one level.")
+
+    vector_env = len(level_objects) > 1
+    environments = [CarRacingEnv(level_object) for level_object in level_objects]
+    if vector_env:
+        from stable_baselines3.common.vec_env import DummyVecEnv as _Dummy
+
+        env = _Dummy([lambda e=env_: e for env_ in environments])
+        env_desc = f"{len(environments)} levels"
+    else:
+        env = environments[0]
+        env_desc = str(level_objects[0])
+
     device = resolve_device(config.device)
+    print(f"PPO training on {env_desc} with device {device}")
 
     if model_path.exists():
         print(f"Loading existing model from {model_path}")

@@ -2,7 +2,7 @@
 
 This module is deliberately free of third-party dependencies (not even numpy)
 so the core can be imported and tested anywhere.  Rendering imports pygame
-lazily, and the RL frameworks live in :mod:`clean_igrica.envs`.
+lazily, and the RL frameworks live in :mod:`drifting_agent.envs`.
 """
 
 from __future__ import annotations
@@ -101,7 +101,7 @@ class Level:
     # -- serialisation ------------------------------------------------------
     def to_dict(self) -> dict[str, Any]:
         return {
-            "format": "clean-igrica-level/1",
+            "format": "drifting-agent-level/1",
             "name": self.name,
             "walls": [wall.to_dict() for wall in self.walls],
             "checkpoints": [checkpoint.to_dict() for checkpoint in self.checkpoints],

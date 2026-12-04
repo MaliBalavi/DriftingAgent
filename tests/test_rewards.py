@@ -1,6 +1,6 @@
 from dataclasses import replace
 
-from clean_igrica.rewards import (
+from drifting_agent.rewards import (
     CalcRewardOpts,
     RewardScheduler,
     calc_reward_stage_0,

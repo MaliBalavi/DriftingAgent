@@ -145,7 +145,7 @@ class SupervisedConfig:
 
 
 # ---------------------------------------------------------------------------
-# Default paths, relative to the installed ``clean_igrica.data`` folder.
+# Default paths, relative to the installed ``drifting_agent.data`` folder.
 # ---------------------------------------------------------------------------
 
 DATA_DIR: Path = Path(__file__).resolve().parent / "data"

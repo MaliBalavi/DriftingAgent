@@ -1,7 +1,7 @@
 import argparse
 
-from clean_igrica.__main__ import build_parser, main
-from clean_igrica.config import DEFAULT_LEVEL
+from drifting_agent.__main__ import build_parser, main
+from drifting_agent.config import DEFAULT_LEVEL
 
 
 def test_parser_builds_all_commands() -> None:
@@ -18,6 +18,8 @@ def test_parser_builds_all_commands() -> None:
         "drive",
         "editor",
         "plot",
+        "evaluate",
+        "levels",
         "migrate",
         "info",
     }

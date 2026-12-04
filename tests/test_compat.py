@@ -1,6 +1,6 @@
-from clean_igrica.compat import migrate_state
-from clean_igrica.config import DATA_DIR, INPUT_COUNT
-from clean_igrica.tools.levels import (
+from drifting_agent.compat import migrate_state
+from drifting_agent.config import DATA_DIR, INPUT_COUNT
+from drifting_agent.tools.levels import (
     describe_level,
     describe_recording,
     load_level,

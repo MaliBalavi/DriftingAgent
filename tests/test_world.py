@@ -1,7 +1,7 @@
-from clean_igrica.config import INPUT_COUNT, SimulationConfig
-from clean_igrica.geometry import Segment
-from clean_igrica.tools.levels import load_level, save_level
-from clean_igrica.world import Level, Simulation, clamp
+from drifting_agent.config import INPUT_COUNT, SimulationConfig
+from drifting_agent.geometry import Segment
+from drifting_agent.tools.levels import load_level, save_level
+from drifting_agent.world import Level, Simulation, clamp
 
 
 def _tiny_level() -> Level:

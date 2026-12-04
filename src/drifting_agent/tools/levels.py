@@ -112,13 +112,37 @@ def save_recording(
         frames.append(frame)
 
     payload = {
-        "format": "clean-igrica-recording/2",
+        "format": "drifting-agent-recording/2",
         "level": str(level) if level is not None else None,
         "frames": frames,
     }
     with path.open("w", encoding="utf-8") as handle:
         json.dump(payload, handle)
     return path
+
+
+def resolve_levels(
+    paths: Sequence[Path | str],
+    *,
+    recursive: bool = False,
+) -> list[Path]:
+    """Expand files/directories into a list of playable level paths."""
+    resolved: list[Path] = []
+    for raw in paths:
+        path = Path(raw)
+        if path.is_dir():
+            candidates = sorted(path.rglob("*") if recursive else path.iterdir())
+            chosen = [item for item in candidates if item.suffix.lower() in {".json", ".pkl"}]
+        elif path.exists():
+            chosen = [path]
+        else:
+            raise FileNotFoundError(f"Level not found: {path}")
+        for candidate in chosen:
+            if candidate not in resolved:
+                resolved.append(candidate)
+    if not resolved:
+        raise ValueError("No levels were found.")
+    return resolved
 
 
 def migrate_legacy_levels(source: Path | str, destination: Path | str) -> list[Path]:
@@ -173,6 +197,7 @@ __all__ = [
     "load_recording",
     "load_recording_meta",
     "save_recording",
+    "resolve_levels",
     "collect_recordings",
     "migrate_legacy_levels",
     "migrate_legacy_recordings",

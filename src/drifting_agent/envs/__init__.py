@@ -1,4 +1,4 @@
-"""Framework adapters around the shared :class:`~clean_igrica.world.Simulation`."""
+"""Framework adapters around the shared :class:`~drifting_agent.world.Simulation`."""
 
 from .ppo import CarRacingEnv, env_factory
 

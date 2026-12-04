@@ -35,7 +35,7 @@ class Population:
     # -- evaluation ---------------------------------------------------------
     def evaluate(
         self,
-        make_sim: Callable[[], Simulation],
+        make_sim: Callable[[int], Simulation],
         *,
         device: str = "auto",
     ) -> None:
@@ -47,17 +47,18 @@ class Population:
                 threshold=self.config.action_threshold,
                 max_steps=self.config.steps_per_episode,
                 device=device,
+                episode_index=index,
             )
 
     def evaluate_batched(
         self,
-        make_sim: Callable[[], Simulation],
+        make_sim: Callable[[int], Simulation],
         *,
         device: str = "auto",
     ) -> None:
         """Evaluate all models together with one batched network forward."""
         device = self._device(device)
-        simulations = [make_sim() for _ in self.models]
+        simulations = [make_sim(index) for index in range(len(self.models))]
         for simulation in simulations:
             simulation.reset()
 

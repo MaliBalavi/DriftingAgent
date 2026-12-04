@@ -1,6 +1,6 @@
 import math
 
-from clean_igrica.geometry import (
+from drifting_agent.geometry import (
     Segment,
     bboxes_overlap,
     cast_rays,

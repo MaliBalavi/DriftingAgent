@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "clean-igrica"
+name = "drifting-agent"
 version = "2.0.0"
 description = "A self-driving car simulator with genetic algorithm, PPO and imitation learning agents"
 readme = "README.md"
@@ -27,13 +27,13 @@ all = [
 dev = ["pytest>=8.0", "ruff>=0.4"]
 
 [project.scripts]
-clean-igrica = "clean_igrica.__main__:main"
+drifting-agent = "drifting_agent.__main__:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-clean_igrica = [
+drifting_agent = [
   "data/levels/*.json",
   "data/levels/*.png",
   "data/recordings/*.json",

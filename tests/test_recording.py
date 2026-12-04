@@ -1,11 +1,11 @@
-from clean_igrica.config import DATA_DIR
-from clean_igrica.tools.levels import (
+from drifting_agent.config import DATA_DIR
+from drifting_agent.tools.levels import (
     load_level,
     load_recording,
     load_recording_meta,
     save_recording,
 )
-from clean_igrica.world import Simulation
+from drifting_agent.world import Simulation
 
 
 def test_recording_stores_pose_and_level(tmp_path) -> None:
