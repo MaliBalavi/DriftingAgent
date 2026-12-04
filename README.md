@@ -46,6 +46,10 @@ The core simulator has **no third-party dependencies**. Install only what you us
 clean-igrica ga --pop-size 2 --generations 1 --steps 50 --batched
 clean-igrica plot
 
+# Watch a trained GA model on a level (or add --headless to just score it)
+clean-igrica ga run --model models/0/model_rank1_fitness1.23.pth \
+  --level src/clean_igrica/data/levels/11.json
+
 # Train a PPO agent and watch it
 clean-igrica ppo train --timesteps 50000
 clean-igrica ppo run
@@ -70,6 +74,7 @@ Every command supports `--help`. You can also run `python -m clean_igrica <comma
 | Command | Purpose |
 | --- | --- |
 | `ga` | Evolve policies; resume from the newest generation automatically |
+| `ga run` | Watch or score a saved GA policy (`.pth`) on a level |
 | `ppo train` / `ppo run` | Train or visually evaluate a PPO policy |
 | `supervised` | Behaviour cloning from recorded frames |
 | `record` | Record WASD/Space demonstrations to JSON |

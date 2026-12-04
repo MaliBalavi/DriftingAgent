@@ -41,6 +41,19 @@ def _ga(args: argparse.Namespace) -> None:
     )
 
 
+def _ga_run(args: argparse.Namespace) -> None:
+    from .training.ga import run_model
+
+    run_model(
+        model_path=args.model,
+        level_path=args.level,
+        max_steps=args.steps,
+        threshold=args.threshold,
+        device=args.device,
+        visualize=not args.headless,
+    )
+
+
 def _ppo_train(args: argparse.Namespace) -> None:
     from .training.ppo import train
 
@@ -162,6 +175,15 @@ def build_parser() -> argparse.ArgumentParser:
     ga.add_argument("--device", default="auto", choices=("auto", "cpu", "cuda"))
     ga.add_argument("--batched", action="store_true", help="Evaluate the whole population at once")
     ga.set_defaults(func=_ga)
+    ga_sub = ga.add_subparsers(dest="ga_command")
+    ga_run = ga_sub.add_parser("run", help="Watch or evaluate a saved GA policy")
+    ga_run.add_argument("--model", type=Path, required=True, help="Path to a .pth model")
+    ga_run.add_argument("--level", type=Path, default=DEFAULT_LEVEL)
+    ga_run.add_argument("--steps", type=int, default=1_500)
+    ga_run.add_argument("--threshold", type=float, default=0.5)
+    ga_run.add_argument("--device", default="auto", choices=("auto", "cpu", "cuda"))
+    ga_run.add_argument("--headless", action="store_true", help="No pygame window; just score it")
+    ga_run.set_defaults(func=_ga_run)
 
     # -- PPO ----------------------------------------------------------------
     ppo = subparsers.add_parser("ppo", help="Train or watch a PPO agent")
