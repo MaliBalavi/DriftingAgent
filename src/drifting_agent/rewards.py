@@ -28,38 +28,38 @@ CalcRewardFunc = Callable[[CalcRewardOpts], float]
 
 
 def calc_reward_stage_0(opts: CalcRewardOpts) -> float:
-    """Warm-up: gentle motion reward and a light wall penalty."""
+    """Warm-up: gentle motion reward, light wall penalty, solid gate bonus."""
     reward = 0.0
     if opts.min_wall_distance < 20.0:
         reward -= (20.0 - opts.min_wall_distance) * 0.2
     reward += opts.velocity_scalar * 0.5
     if opts.checkpoint_activated:
-        reward += 1.0
+        reward += 10.0
     return reward * SCALE
 
 
 def calc_reward_stage_1(opts: CalcRewardOpts) -> float:
-    """Balanced stage: faster driving with a sharper wall penalty."""
+    """Balanced stage: fast driving, a sharp wall penalty and a strong gate bonus."""
     reward = 0.0
     reward += opts.velocity_scalar * 0.2
     if opts.min_wall_distance < 25.0:
         reward -= (25.0 - opts.min_wall_distance) * 1.5
     if opts.checkpoint_activated:
-        reward += 2.0
+        reward += 50.0
     if opts.crashed:
         reward -= 10.0
     return reward * SCALE
 
 
 def calc_reward_stage_2(opts: CalcRewardOpts) -> float:
-    """Fine-tuning stage: strong speed bonus and a heavy crash penalty."""
+    """Fine-tuning stage: strong speed bonus, heavy crash fine, huge gate bonus."""
     reward = 0.0
     safe_distance = 20.0
     if opts.min_wall_distance < safe_distance:
         reward -= (safe_distance - opts.min_wall_distance) * 2.0
     reward += opts.velocity_scalar * (4.0 if opts.min_wall_distance >= safe_distance else 1.0)
     if opts.checkpoint_activated:
-        reward += 15.0
+        reward += 250.0
     if opts.crashed:
         reward -= 50.0
     return reward * SCALE

@@ -1,7 +1,7 @@
 import argparse
 
 from drifting_agent.__main__ import build_parser, main
-from drifting_agent.config import DEFAULT_LEVEL
+from drifting_agent.config import DATA_DIR, DEFAULT_LEVEL
 
 
 def test_parser_builds_all_commands() -> None:
@@ -36,6 +36,12 @@ def test_cli_defaults_are_plain_values() -> None:
     assert isinstance(supervised_args.batch_size, int)
     ppo_args = parser.parse_args(["ppo", "train"])
     assert isinstance(ppo_args.timesteps, int)
+
+
+def test_editor_defaults_to_the_bundled_levels_folder() -> None:
+    parser = build_parser()
+    editor_args = parser.parse_args(["editor"])
+    assert editor_args.output_dir == DATA_DIR / "levels"
 
 
 def test_info_command_on_bundled_level(capsys) -> None:

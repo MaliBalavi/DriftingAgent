@@ -325,7 +325,7 @@ def build_parser() -> argparse.ArgumentParser:
     drive.set_defaults(func=_drive)
 
     editor = subparsers.add_parser("editor", help="Draw a new level")
-    editor.add_argument("--output-dir", type=Path, default=Path("levels"))
+    editor.add_argument("--output-dir", type=Path, default=DATA_DIR / "levels")
     editor.add_argument("--index", type=int, default=11)
     editor.add_argument("--width", type=int, default=2_000)
     editor.add_argument("--height", type=int, default=1_200)

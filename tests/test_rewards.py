@@ -28,6 +28,18 @@ def test_stages_react_to_crash_and_checkpoint() -> None:
         assert stage(crash) < stage(opts)
 
 
+def test_checkpoint_bonus_is_worth_several_frames_of_speed() -> None:
+    opts = CalcRewardOpts(
+        min_wall_distance=100.0,
+        velocity_scalar=100.0,
+        crashed=False,
+        checkpoint_activated=False,
+    )
+    checkpoint = replace(opts, checkpoint_activated=True)
+    for stage in (calc_reward_stage_0, calc_reward_stage_1, calc_reward_stage_2):
+        assert stage(checkpoint) - stage(opts) >= 0.05 - 1e-9
+
+
 def test_scheduler_switches_after_plateau() -> None:
     scheduler = RewardScheduler(window=2)
     # Three windows of identical rewards count as a flat curve.

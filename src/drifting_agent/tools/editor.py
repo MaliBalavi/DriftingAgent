@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from ..config import CarSpec
+from ..config import DATA_DIR, CarSpec
 from ..geometry import Segment
 from ..world import Level
 
@@ -16,7 +16,7 @@ Point = tuple[float, float]
 
 @dataclass(slots=True)
 class EditorConfig:
-    output_dir: Path = Path("levels")
+    output_dir: Path = DATA_DIR / "levels"
     index: int = 11
     width: int = 2_000
     height: int = 1_200

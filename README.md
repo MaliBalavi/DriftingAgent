@@ -83,7 +83,7 @@ drifting-agent levels
 | `drifting-agent record` | Record WASD/Space demonstrations |
 | `drifting-agent replay` | Replay a recording (verifies against recorded observations) |
 | `drifting-agent drive` | Manual driving |
-| `drifting-agent editor` | Draw walls / spawn / checkpoints |
+| `drifting-agent editor` | Draw walls / spawn / checkpoints; saves into the bundled `data/levels/` folder by default |
 | `drifting-agent evaluate` | Evaluate a GA/PPO model or the pure-math heuristic across levels |
 | `drifting-agent levels` | List available levels |
 | `drifting-agent plot` | Plot GA fitness |
@@ -127,8 +127,10 @@ tests/               unit tests
 
 ## Data
 
-- Levels: JSON (`data/levels/*.json`); legacy `.pkl` levels are imported
-  transparently and converted via `drifting-agent migrate levels`.
+- Levels: JSON (`data/levels/*.json`); the editor writes new levels there by
+  default, so `drifting-agent levels` and every `--level` command see them
+  immediately. Legacy `.pkl` levels are imported transparently and converted
+  via `drifting-agent migrate levels`.
 - Recordings: JSON frames with `{"state", "action", "pose"}` plus the level;
   legacy `.pkl` recordings are migrated on load.
 
