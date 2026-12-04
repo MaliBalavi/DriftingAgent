@@ -50,7 +50,7 @@ ACTION_NAMES = ("gas", "brake", "left", "right")
 # ---------------------------------------------------------------------------
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class CarSpec:
     """Immutable description of a car's physical properties."""
 
@@ -93,7 +93,7 @@ class CarSpec:
 DEFAULT_CAR = CarSpec()
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class SimulationConfig:
     """Options shared by every environment wrapper."""
 
@@ -105,7 +105,7 @@ class SimulationConfig:
     use_quadtree: bool = True
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class GAConfig:
     """Hyperparameters for the genetic-algorithm trainer."""
 
@@ -120,7 +120,7 @@ class GAConfig:
     seed: int = 42
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class PPOConfig:
     """Hyperparameters for the stable-baselines3 PPO trainer."""
 
@@ -130,7 +130,7 @@ class PPOConfig:
     max_steps: int = 1_500
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class SupervisedConfig:
     """Hyperparameters for imitation (behaviour cloning) training."""
 
