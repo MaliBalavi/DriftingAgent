@@ -234,8 +234,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="drifting-agent",
         description=(
-            "Self-driving car simulator with GA, PPO, imitation learning "
-            "and a pure-math agent."
+            "Self-driving car simulator with GA, PPO, imitation learning and a pure-math agent."
         ),
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
