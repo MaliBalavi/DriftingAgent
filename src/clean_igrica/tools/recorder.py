@@ -10,13 +10,6 @@ from ..config import CarSpec, SimulationConfig
 from ..tools.levels import load_level, save_recording
 from ..world import Simulation
 
-KEY_MAP = {
-    "gas": "w",
-    "brake": "space",
-    "left": "a",
-    "right": "d",
-}
-
 
 @dataclass(slots=True)
 class RecorderConfig:

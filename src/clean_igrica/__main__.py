@@ -118,17 +118,23 @@ def _plot(args: argparse.Namespace) -> None:
 def _migrate(args: argparse.Namespace) -> None:
     from .tools.levels import migrate_legacy_levels, migrate_legacy_recordings
 
+    legacy = DATA_DIR / "legacy"
+    source = args.source or legacy / args.kind
+    destination = args.destination or DATA_DIR / args.kind
     if args.kind == "levels":
-        paths = migrate_legacy_levels(args.source, args.destination)
+        paths = migrate_legacy_levels(source, destination)
     else:
-        paths = migrate_legacy_recordings(args.source, args.destination)
-    print(f"Converted {len(paths)} files to {args.destination}")
+        paths = migrate_legacy_recordings(source, destination)
+    print(f"Converted {len(paths)} files to {destination}")
 
 
 def _show(args: argparse.Namespace) -> None:
     from .tools.levels import describe_level, describe_recording, load_level, load_recording
 
-    if args.path.suffix in {".json", ".pkl"} and "record" in str(args.path):
+    kind = args.kind
+    if kind == "auto":
+        kind = "recording" if "record" in str(args.path).lower() else "level"
+    if kind == "recording":
         print(describe_recording(load_recording(args.path)))
     else:
         print(describe_level(load_level(args.path)))
@@ -213,20 +219,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     migrate = subparsers.add_parser("migrate", help="Convert legacy pickle data to JSON")
     migrate.add_argument("kind", choices=("levels", "recordings"))
-    migrate.add_argument(
-        "--source",
-        type=Path,
-        default=DATA_DIR / "legacy" / "levels",
-    )
-    migrate.add_argument(
-        "--destination",
-        type=Path,
-        default=DATA_DIR / "levels",
-    )
+    migrate.add_argument("--source", type=Path, default=None)
+    migrate.add_argument("--destination", type=Path, default=None)
     migrate.set_defaults(func=_migrate)
 
     info = subparsers.add_parser("info", help="Describe a level or recording")
     info.add_argument("path", type=Path)
+    info.add_argument("--kind", choices=("auto", "level", "recording"), default="auto")
     info.set_defaults(func=_show)
 
     return parser

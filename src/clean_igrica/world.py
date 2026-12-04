@@ -395,11 +395,11 @@ class Simulation:
 
         if show_rays:
             origin = (self.car.x, self.car.y)
+            count = self.config.ray_count
+            step = math.pi / (count - 1) if count > 1 else 0.0
+            start = self.car.ori if count == 1 else self.car.ori - math.pi / 2
             for angle, distance in zip(
-                [
-                    self.car.ori - math.pi / 2 + i * math.pi / (self.config.ray_count - 1)
-                    for i in range(self.config.ray_count)
-                ],
+                [start + i * step for i in range(count)],
                 self._sense()[1][: self.config.ray_count],
                 strict=True,
             ):
