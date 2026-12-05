@@ -70,6 +70,34 @@ drifting-agent plot --models-dir models
 drifting-agent levels
 ```
 
+## Web demo
+
+A self-contained browser version lives in `docs/` and is published with GitHub
+Pages: **https://malibalavi.github.io/DriftingAgent/**
+
+It reimplements the simulator physics, ray sensors, checkpoint logic and reward
+stages in plain ES modules, with no backend and no build step:
+
+- drive manually with WASD / arrow keys;
+- watch the pure-math driver or the bundled neural demo policy;
+- train a GA or a behaviour-cloning model directly in the browser — models are
+  kept in `localStorage` and can be exported/imported as JSON;
+- upload any level JSON produced by `drifting-agent editor`; uploaded levels
+  are also used when GA training rotates over the available tracks.
+
+Run it locally:
+
+```bash
+python -m http.server --directory docs
+# open http://localhost:8000
+```
+
+PPO is not trainable in the browser: use the Python CLI
+(`drifting-agent ppo train …`) and watch the result with `drifting-agent ppo run`.
+
+The bundled demo policies are regenerated with
+`node tools/train_web_demos.mjs` (a seed sweep over the four bundled levels).
+
 ## Command reference
 
 | Command | Purpose |
