@@ -78,6 +78,8 @@ Pages: **https://malibalavi.github.io/DriftingAgent/**
 It reimplements the simulator physics, ray sensors, checkpoint logic and reward
 stages in plain ES modules, with no backend and no build step:
 
+![DriftingAgent browser demo](docs/preview.png)
+
 - drive manually with WASD / arrow keys;
 - watch the pure-math driver or the bundled neural demo policy;
 - train a GA or a behaviour-cloning model directly in the browser — models are
