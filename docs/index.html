@@ -3,15 +3,15 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>DriftingAgent — play, watch and train a self-driving car</title>
+    <title>DriftingAgent — run trained self-driving models on any level</title>
     <meta
       name="description"
-      content="An interactive self-driving car simulator: drive manually, watch a pure-math driver, train a genetic algorithm or clone your own driving — all in the browser."
+      content="A static viewer for DriftingAgent: run genetic-algorithm, imitation and pure-math driving models on any track, right in the browser."
     />
-    <meta property="og:title" content="DriftingAgent — play, watch and train a self-driving car" />
+    <meta property="og:title" content="DriftingAgent — run trained self-driving models" />
     <meta
       property="og:description"
-      content="Drive, watch the pure-math driver, train a genetic algorithm or clone your driving — all in the browser."
+      content="Pick a trained model and any level. Watch the GA, imitation and pure-math agents drive — no backend required."
     />
     <meta property="og:type" content="website" />
     <link
@@ -28,7 +28,7 @@
         <div class="logo" aria-hidden="true">◆</div>
         <div>
           <h1>DriftingAgent</h1>
-          <p>Self-driving car simulator — play, watch, train. All in your browser.</p>
+          <p>Run trained driving models on any level — all in your browser.</p>
         </div>
       </div>
       <div class="header-actions">
@@ -54,13 +54,12 @@
           ></canvas>
 
           <div id="overlay" class="overlay hidden">
-            <h2 id="overlay-title">Crashed</h2>
-            <p id="overlay-text">Press R or click restart to try again.</p>
+            <h2 id="overlay-title">Run complete</h2>
+            <p id="overlay-text">Press R or click restart to run again.</p>
             <button id="overlay-restart" class="btn primary">Restart</button>
           </div>
 
-          <div id="rec-badge" class="rec-badge hidden">● REC <span id="rec-count">0</span></div>
-          <div id="view-badge" class="canvas-badge">Manual drive</div>
+          <div id="view-badge" class="canvas-badge">Ready</div>
         </div>
 
         <div class="hud" aria-label="Telemetry">
@@ -78,9 +77,6 @@
           </div>
           <div class="hud-item">
             <span class="hud-label">Run reward</span><strong id="hud-reward">0.000</strong>
-          </div>
-          <div class="hud-item">
-            <span class="hud-label">Stage</span><strong id="hud-stage">1 · Balanced</strong>
           </div>
         </div>
 
@@ -109,97 +105,33 @@
       </section>
 
       <aside class="panel">
-        <div class="tabs" role="tablist" aria-label="Demo modes">
-          <button class="tab active" data-tab="play" role="tab" aria-selected="true">Play</button>
-          <button class="tab" data-tab="run" role="tab" aria-selected="false">Run agents</button>
-          <button class="tab" data-tab="ga" role="tab" aria-selected="false">Train GA</button>
-          <button class="tab" data-tab="clone" role="tab" aria-selected="false">
-            Train imitation
+        <div class="tabs" role="tablist" aria-label="Viewer sections">
+          <button class="tab active" data-tab="run" role="tab" aria-selected="true">
+            Run models
           </button>
           <button class="tab" data-tab="about" role="tab" aria-selected="false">About</button>
         </div>
 
-        <div class="tab-panel active" id="panel-play" role="tabpanel">
-          <h2>Take the wheel</h2>
+        <div class="tab-panel active" id="panel-run" role="tabpanel">
+          <h2>Run a model</h2>
           <p class="muted">
-            The browser build uses the same physics, ray sensors, checkpoint logic and
-            reward stages as the Python package.
-          </p>
-
-          <div class="keygrid">
-            <div><kbd>W</kbd><kbd>↑</kbd><span>Gas</span></div>
-            <div><kbd>S</kbd><kbd>↓</kbd><kbd>Space</kbd><span>Brake</span></div>
-            <div><kbd>A</kbd><kbd>←</kbd><span>Steer left</span></div>
-            <div><kbd>D</kbd><kbd>→</kbd><span>Steer right</span></div>
-            <div><kbd>R</kbd><span>Restart run</span></div>
-          </div>
-
-          <label class="check">
-            <input type="checkbox" id="auto-restart" />
-            Auto-restart after a crash
-          </label>
-
-          <div class="button-row">
-            <button id="play-start" class="btn primary">Start driving</button>
-          </div>
-
-          <p class="hint">
-            Hold <kbd>W</kbd> and tap <kbd>A</kbd>/<kbd>D</kbd> to steer. Braking is much
-            stronger than engine friction. Use the level picker above to change track.
-          </p>
-        </div>
-
-        <div class="tab-panel" id="panel-run" role="tabpanel">
-          <h2>Run an agent</h2>
-          <p class="muted">
-            Watch the pure-math driver or a neural policy. Models you train below appear in
-            this list automatically.
+            Every entry is a saved driving policy. Choose any model and any level — the two
+            selections are independent.
           </p>
 
           <label class="field">
-            <span>Agent</span>
-            <select id="agent-select"></select>
+            <span>Model</span>
+            <select id="model-select"></select>
           </label>
 
-          <label class="field">
-            <span>Reward stage</span>
-            <select id="stage-select">
-              <option value="0">0 · Warm-up (gate +0.05)</option>
-              <option value="1" selected>1 · Balanced (gate +0.25)</option>
-              <option value="2">2 · Fine-tune (gate +1.25)</option>
-            </select>
-          </label>
+          <div id="model-info" class="model-info" aria-live="polite"></div>
 
           <div class="button-row">
-            <button id="run-start" class="btn primary">Run</button>
+            <button id="run-start" class="btn primary">Run on this level</button>
             <button id="run-pause" class="btn">Pause</button>
           </div>
 
           <div id="run-result" class="result muted">No run yet.</div>
-
-          <details id="heuristic-tuning" class="tuning">
-            <summary>Pure-math tuning</summary>
-            <label class="slider">
-              <span>Brake margin <output id="hm-out">40</output></span>
-              <input id="hm" type="range" min="0" max="200" step="5" value="40" />
-            </label>
-            <label class="slider">
-              <span>Speed gain <output id="hsg-out">2.0</output></span>
-              <input id="hsg" type="range" min="0" max="6" step="0.1" value="2" />
-            </label>
-            <label class="slider">
-              <span>Lookahead <output id="hl-out">120</output></span>
-              <input id="hl" type="range" min="40" max="400" step="10" value="120" />
-            </label>
-            <label class="slider">
-              <span>Wall weight <output id="hww-out">1.0</output></span>
-              <input id="hww" type="range" min="0" max="3" step="0.1" value="1" />
-            </label>
-            <label class="slider">
-              <span>Goal weight <output id="hgw-out">1.0</output></span>
-              <input id="hgw" type="range" min="0" max="3" step="0.1" value="1" />
-            </label>
-          </details>
 
           <div class="button-row small">
             <button id="model-export" class="btn ghost">Export selected model</button>
@@ -209,160 +141,69 @@
             </label>
           </div>
 
+          <div class="compare">
+            <div class="button-row small">
+              <button id="compare-button" class="btn ghost">
+                Compare all models on this level
+              </button>
+            </div>
+            <div id="compare-output" class="compare-output muted">
+              Run a headless comparison to see how every model scores on the selected level.
+            </div>
+          </div>
+
           <div class="note">
-            <strong>PPO</strong> is trained with Stable-Baselines3 in the Python package, not
-            in the browser. Run
-            <code>drifting-agent ppo train --levels … --model models/ppo</code> and watch it
-            with <code>drifting-agent ppo run</code>.
+            <strong>Training happens outside the browser.</strong> Use the Python CLI for GA,
+            PPO and imitation learning, then import the exported model JSON here. Bundled demo
+            policies are regenerated with <code>node tools/train_web_demos.mjs</code>.
           </div>
-        </div>
-
-        <div class="tab-panel" id="panel-ga" role="tabpanel">
-          <h2>Train a genetic algorithm</h2>
-          <p class="muted">
-            A population of small neural nets drives the track. The fittest are cloned and
-            mutated every generation. Everything runs locally — the canvas shows the current
-            best policy.
-          </p>
-
-          <div class="grid-2">
-            <label class="field">
-              <span>Population</span>
-              <input id="ga-pop" type="number" min="8" max="100" value="24" />
-            </label>
-            <label class="field">
-              <span>Generations</span>
-              <input id="ga-gens" type="number" min="1" max="500" value="40" />
-            </label>
-            <label class="field">
-              <span>Steps / episode</span>
-              <input id="ga-steps" type="number" min="100" max="2000" value="400" />
-            </label>
-            <label class="field">
-              <span>Levels</span>
-              <select id="ga-level-mode">
-                <option value="all">Rotate all levels</option>
-                <option value="current">Current level only</option>
-              </select>
-            </label>
-          </div>
-
-          <div class="button-row">
-            <button id="ga-start" class="btn primary">Start training</button>
-            <button id="ga-stop" class="btn danger" disabled>Stop</button>
-          </div>
-
-          <div class="progress"><div id="ga-progress" class="progress-bar"></div></div>
-
-          <div class="stats-row">
-            <div><span>Generation</span><strong id="ga-gen">—</strong></div>
-            <div><span>Best fitness</span><strong id="ga-best">—</strong></div>
-            <div><span>Mean fitness</span><strong id="ga-mean">—</strong></div>
-          </div>
-
-          <canvas id="ga-chart" class="chart" width="560" height="180"></canvas>
-
-          <div class="button-row small">
-            <button id="ga-use" class="btn" disabled>Use best model</button>
-          </div>
-
-          <p class="hint">
-            Nets are 24 → 32 → 32 → 4 for speed. Fitness is the total stage reward; each gate
-            is worth a lot, so gate-seeking behaviour emerges quickly.
-          </p>
-        </div>
-
-        <div class="tab-panel" id="panel-clone" role="tabpanel">
-          <h2>Train by imitation</h2>
-          <p class="muted">
-            Record your own driving, or let the pure-math driver generate demonstrations,
-            then fit a neural net with behaviour cloning.
-          </p>
-
-          <div class="button-row">
-            <button id="rec-start" class="btn primary">Record my driving</button>
-            <button id="rec-stop" class="btn danger" disabled>Stop recording</button>
-          </div>
-
-          <div class="button-row small">
-            <button id="auto-record" class="btn">Auto-record pure-math</button>
-            <button id="clear-records" class="btn ghost">Clear data</button>
-          </div>
-
-          <div class="stats-row four">
-            <div><span>Frames</span><strong id="clone-frames">0</strong></div>
-            <div><span>Gas</span><strong id="clone-gas">0%</strong></div>
-            <div><span>Steer</span><strong id="clone-steer">0%</strong></div>
-            <div><span>Brake</span><strong id="clone-brake">0%</strong></div>
-          </div>
-
-          <div class="grid-2">
-            <label class="field">
-              <span>Epochs</span>
-              <input id="clone-epochs" type="number" min="1" max="500" value="40" />
-            </label>
-            <label class="field">
-              <span>Learning rate</span>
-              <input id="clone-lr" type="number" min="0.0001" max="0.01" step="0.0001" value="0.001" />
-            </label>
-          </div>
-
-          <div class="button-row">
-            <button id="clone-train" class="btn primary">Train clone</button>
-            <button id="clone-stop" class="btn danger" disabled>Stop</button>
-          </div>
-
-          <div class="progress"><div id="clone-progress" class="progress-bar"></div></div>
-
-          <div class="stats-row">
-            <div><span>Epoch</span><strong id="clone-epoch">—</strong></div>
-            <div><span>Train loss</span><strong id="clone-loss">—</strong></div>
-            <div><span>Validation</span><strong id="clone-val">—</strong></div>
-          </div>
-
-          <canvas id="clone-chart" class="chart" width="560" height="180"></canvas>
-
-          <div class="button-row small">
-            <button id="clone-use" class="btn" disabled>Use clone model</button>
-          </div>
-
-          <p class="hint">
-            Each recorded frame stores the 24-value observation and the four key presses.
-            Models are kept in your browser's localStorage; export them as JSON to share.
-          </p>
         </div>
 
         <div class="tab-panel" id="panel-about" role="tabpanel">
           <h2>About this demo</h2>
           <p>
             DriftingAgent is a self-driving car simulator written in Python. This page is a
-            self-contained JavaScript port of its physics, sensors and rewards, so you can
-            explore the project without installing anything.
+            self-contained JavaScript port of its physics, sensors and rewards. It is a viewer:
+            models are trained with the Python package or the demo-policy generator, never in
+            the browser.
           </p>
 
           <h3>Four kinds of agents</h3>
           <ul class="about-list">
-            <li><strong>Genetic algorithm</strong> — population, elitism, mutation; trainable here.</li>
-            <li><strong>PPO</strong> — Stable-Baselines3 trainer with a staged reward curriculum (Python CLI).</li>
-            <li><strong>Imitation learning</strong> — behaviour cloning from human or heuristic demonstrations; trainable here.</li>
-            <li><strong>Pure-math driver</strong> — brakes by stopping distance, steers by wall clearance and checkpoint heading; no model at all.</li>
+            <li>
+              <strong>Genetic algorithm</strong> — population, elitism and mutation over small
+              neural nets. The bundled demo policies were trained this way.
+            </li>
+            <li>
+              <strong>PPO</strong> — Stable-Baselines3 trainer with a staged reward curriculum
+              (Python CLI only).
+            </li>
+            <li>
+              <strong>Imitation learning</strong> — behaviour cloning from human or heuristic
+              demonstrations (Python CLI).
+            </li>
+            <li>
+              <strong>Pure-math driver</strong> — brakes by stopping distance, steers by wall
+              clearance and checkpoint heading; no model file at all.
+            </li>
           </ul>
 
-          <h3>Levels</h3>
+          <h3>Models and levels</h3>
           <p>
-            The four bundled tracks are loaded from <code>data/levels/*.json</code>. You can
-            also upload a level JSON made with <code>drifting-agent editor</code>; the browser
-            validates and runs it immediately.
+            The bundled demo policies are one GA model per bundled level, each labelled with
+            the level it was trained on. You can run any of them on any track. Levels come from
+            <code>data/levels/*.json</code>; you can also upload a level JSON made with
+            <code>drifting-agent editor</code> for this session.
           </p>
+
+          <h3>Train and compare</h3>
+          <pre><code>drifting-agent ga --levels src/drifting_agent/data/levels --generations 50
+drifting-agent ppo train --levels src/drifting_agent/data/levels --model models/ppo
+drifting-agent supervised --recordings src/drifting_agent/data/recordings
+drifting-agent heuristic run --level src/drifting_agent/data/levels/11.json</code></pre>
 
           <h3>Run the site locally</h3>
           <pre><code>python -m http.server --directory docs</code></pre>
-
-          <h3>Python CLI</h3>
-          <pre><code>drifting-agent heuristic run --level src/drifting_agent/data/levels/11.json
-drifting-agent ga --levels src/drifting_agent/data/levels --generations 50
-drifting-agent ppo train --levels src/drifting_agent/data/levels --model models/ppo
-drifting-agent editor --index 14</code></pre>
 
           <p>
             <a class="link" href="https://github.com/MaliBalavi/DriftingAgent" target="_blank" rel="noreferrer"

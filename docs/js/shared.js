@@ -1,5 +1,6 @@
-// Shared state, level registry, agent factory and small UI helpers.
-// Both the main app and the training panel import from here.
+// Shared state, level/model registries and UI helpers for the model viewer.
+// The website only runs saved policies; training lives in the Python package
+// and in tools/train_web_demos.mjs.
 
 import { LEVELS } from './levels.js';
 import * as demoModule from './demo-model.js';
@@ -7,11 +8,13 @@ import {
   DEFAULT_SIM_CONFIG,
   Level,
   REWARD_STAGES,
-  REWARD_STAGE_NAMES,
   Simulation,
 } from './world.js';
 import { DistanceHeuristic, PolicyNet } from './agents.js';
 import { loadSavedModels } from './store.js';
+
+// The viewer always uses the balanced reward stage, matching the bundled demos.
+const VIEW_REWARD_STAGE = 1;
 
 const bundledLevels = LEVELS.map((data) => {
   const id = String(data.id);
@@ -25,7 +28,7 @@ const bundledLevels = LEVELS.map((data) => {
   };
 });
 
-const defaultEntry =
+const defaultLevel =
   bundledLevels.find((entry) => entry.id === '11') || bundledLevels[0] || null;
 
 export const DEMO_ENTRIES =
@@ -34,38 +37,14 @@ export const DEMO_ENTRIES =
 
 export const state = {
   levels: bundledLevels,
-  levelId: defaultEntry ? defaultEntry.id : null,
-  stage: 1,
+  levelId: defaultLevel ? defaultLevel.id : null,
+  modelId: null,
   camera: 'fit',
   showRays: false,
-  autoRestart: false,
-  keys: new Set(),
   view: null,
-  hudTimer: 0,
-  toastTimer: null,
-  activeTab: 'play',
+  activeTab: 'run',
   saved: loadSavedModels(),
-  ga: {
-    trainer: null,
-    running: false,
-    stopRequested: false,
-    chart: [],
-    bestModel: null,
-    bestFitness: null,
-    restartToken: 0,
-  },
-  clone: {
-    records: [],
-    counts: [0, 0, 0, 0],
-    recording: false,
-    autoRecording: false,
-    trainer: null,
-    running: false,
-    stopRequested: false,
-    chart: [],
-    model: null,
-    meta: null,
-  },
+  toastTimer: null,
 };
 
 export function selectedLevelEntry() {
@@ -83,101 +62,125 @@ export function selectedLevelName() {
 export function newSimulation(level = selectedLevel()) {
   return new Simulation(level, {
     config: { ...DEFAULT_SIM_CONFIG, maxSteps: 1_500 },
-    rewardStrategy: REWARD_STAGES[state.stage],
+    rewardStrategy: REWARD_STAGES[VIEW_REWARD_STAGE],
   });
 }
 
-export function heuristicParams() {
-  const read = (id, fallback) => {
-    const element = document.getElementById(id);
-    const value = element ? Number.parseFloat(element.value) : Number.NaN;
-    return Number.isFinite(value) ? value : fallback;
-  };
-  return {
-    brakeMargin: read('hm', 40),
-    brakeSpeedGain: read('hsg', 2),
-    lookahead: read('hl', 120),
-    wallWeight: read('hww', 1),
-    goalWeight: read('hgw', 1),
-  };
-}
+// ---------------------------------------------------------------------------
+// Model registry
+// ---------------------------------------------------------------------------
 
-function normaliseDemoEntry(levelId, entry) {
-  if (entry && entry.model) return { levelId, ...entry };
-  return { levelId, model: entry, meta: {} };
-}
-
-export function getDemoEntry() {
-  const entries = Object.entries(DEMO_ENTRIES);
-  if (!entries.length) return null;
-  if (DEMO_ENTRIES[state.levelId]) {
-    return normaliseDemoEntry(state.levelId, DEMO_ENTRIES[state.levelId]);
+function gateCount(meta) {
+  if (Number.isFinite(meta.score) && Number.isFinite(meta.total)) {
+    return `${meta.score}/${meta.total} gates`;
   }
-  const [levelId, entry] = entries[0];
-  return normaliseDemoEntry(levelId, entry);
+  return '';
 }
 
-export function availableAgents() {
-  const agents = [{ id: 'heuristic', label: 'Pure-math wall-clearance driver' }];
-  const demo = getDemoEntry();
-  if (demo) {
-    const meta = demo.meta || {};
-    const score =
-      Number.isFinite(meta.score) && Number.isFinite(meta.total)
-        ? ` · best ${meta.score}/${meta.total} gates`
-        : '';
-    const suffix =
-      demo.levelId !== state.levelId ? ` · level ${demo.levelId}` : '';
-    agents.push({ id: 'demo', label: `Neural demo${suffix}${score}` });
-  }
+function demoModels() {
+  return Object.entries(DEMO_ENTRIES)
+    .map(([levelId, raw]) => {
+      const entry = raw && raw.model ? raw : { model: raw, meta: {} };
+      const meta = entry.meta || {};
+      const score = gateCount(meta);
+      return {
+        id: `demo:${levelId}`,
+        kind: 'demo',
+        levelId,
+        label: `GA demo · trained on level ${levelId}${score ? ` · ${score}` : ''}`,
+        shortLabel: `GA demo · level ${levelId}`,
+        model: entry.model,
+        meta,
+      };
+    })
+    .sort((a, b) => Number(a.levelId) - Number(b.levelId));
+}
+
+export function availableModels() {
+  const models = [
+    {
+      id: 'heuristic',
+      kind: 'heuristic',
+      label: 'Pure-math wall-clearance driver',
+      shortLabel: 'Pure-math driver',
+      meta: {},
+    },
+  ];
+
+  models.push(...demoModels());
+
   if (state.saved.ga) {
     const meta = state.saved.ga.meta || {};
-    const fitness = Number.isFinite(meta.fitness) ? meta.fitness.toFixed(1) : '—';
-    agents.push({ id: 'ga', label: `GA best · fitness ${fitness}` });
+    const fitness = Number.isFinite(meta.fitness) ? ` · fitness ${meta.fitness.toFixed(1)}` : '';
+    models.push({
+      id: 'ga',
+      kind: 'saved',
+      label: `Saved GA model${fitness}`,
+      shortLabel: 'Saved GA model',
+      model: state.saved.ga.model,
+      meta,
+    });
   }
+
   if (state.saved.clone) {
     const meta = state.saved.clone.meta || {};
-    const frames = Number.isFinite(meta.frames) ? meta.frames.toLocaleString() : '0';
-    agents.push({ id: 'clone', label: `Behaviour clone · ${frames} frames` });
+    const frames = Number.isFinite(meta.frames) ? ` · ${meta.frames.toLocaleString()} frames` : '';
+    models.push({
+      id: 'clone',
+      kind: 'saved',
+      label: `Saved imitation model${frames}`,
+      shortLabel: 'Saved imitation model',
+      model: state.saved.clone.model,
+      meta,
+    });
   }
+
   state.saved.imported.forEach((entry, index) => {
-    agents.push({ id: `imported:${index}`, label: `Imported · ${entry.name}` });
+    const name = entry.name || `imported model ${index + 1}`;
+    models.push({
+      id: `imported:${index}`,
+      kind: 'imported',
+      label: `Imported · ${name}`,
+      shortLabel: name,
+      model: entry.model,
+      meta: entry.meta || {},
+    });
   });
-  return agents;
+
+  return models;
 }
 
-export function policyAgent(model, label) {
+export function modelEntry(modelId = state.modelId) {
+  return availableModels().find((entry) => entry.id === modelId) || null;
+}
+
+function defaultModelId() {
+  const models = availableModels();
+  const preferred = `demo:${state.levelId}`;
+  if (models.some((entry) => entry.id === preferred)) return preferred;
+  return models.find((entry) => entry.kind === 'demo')?.id || models[0]?.id || null;
+}
+
+function policyAgent(model, label, meta) {
   return {
     kind: 'policy',
     model,
     label,
+    meta,
     act: (simulation) => model.act(simulation.lastObservation, 0.5),
   };
 }
 
-export function buildAgent(id) {
-  if (id === 'heuristic') return new DistanceHeuristic(heuristicParams());
-  if (id === 'demo') {
-    const demo = getDemoEntry();
-    return demo ? policyAgent(PolicyNet.fromJSON(demo.model), 'Neural demo') : null;
-  }
-  if (id === 'ga') {
-    return state.saved.ga
-      ? policyAgent(PolicyNet.fromJSON(state.saved.ga.model), 'GA best')
-      : null;
-  }
-  if (id === 'clone') {
-    return state.saved.clone
-      ? policyAgent(PolicyNet.fromJSON(state.saved.clone.model), 'Behaviour clone')
-      : null;
-  }
-  if (id.startsWith('imported:')) {
-    const index = Number(id.split(':')[1]);
-    const entry = state.saved.imported[index];
-    return entry ? policyAgent(PolicyNet.fromJSON(entry.model), entry.name) : null;
-  }
-  return null;
+export function buildAgent(modelId) {
+  const entry = modelEntry(modelId);
+  if (!entry) return null;
+  if (entry.kind === 'heuristic') return new DistanceHeuristic();
+  return policyAgent(PolicyNet.fromJSON(entry.model), entry.label, entry.meta);
 }
+
+// ---------------------------------------------------------------------------
+// Level and model selectors
+// ---------------------------------------------------------------------------
 
 export function populateLevelSelect() {
   const select = document.getElementById('level-select');
@@ -192,33 +195,88 @@ export function populateLevelSelect() {
   if (state.levelId) select.value = state.levelId;
 }
 
-export function populateAgentSelect() {
-  const select = document.getElementById('agent-select');
+export function populateModelSelect() {
+  const select = document.getElementById('model-select');
   if (!select) return;
-  const previous = select.value;
-  const agents = availableAgents();
+  const models = availableModels();
+  const previous = state.modelId || select.value;
   select.replaceChildren();
-  for (const agent of agents) {
+  for (const entry of models) {
     const option = document.createElement('option');
-    option.value = agent.id;
-    option.textContent = agent.label;
+    option.value = entry.id;
+    option.textContent = entry.label;
     select.append(option);
   }
   const preferred =
-    agents.find((agent) => agent.id === previous)?.id ||
-    agents.find((agent) => agent.id === 'demo')?.id ||
-    agents[0]?.id ||
+    models.find((entry) => entry.id === previous)?.id ||
+    defaultModelId() ||
     '';
+  state.modelId = preferred || null;
   select.value = preferred;
-  updateHeuristicTuningVisibility();
+  updateModelInfo();
 }
 
-export function updateHeuristicTuningVisibility() {
-  const tuning = document.getElementById('heuristic-tuning');
-  const select = document.getElementById('agent-select');
-  if (tuning && select) {
-    tuning.classList.toggle('hidden', select.value !== 'heuristic');
+function addMetaRow(list, term, value) {
+  if (value === null || value === undefined || value === '') return;
+  const dt = document.createElement('dt');
+  dt.textContent = term;
+  const dd = document.createElement('dd');
+  dd.textContent = value;
+  list.append(dt, dd);
+}
+
+export function updateModelInfo() {
+  const container = document.getElementById('model-info');
+  if (!container) return;
+  container.replaceChildren();
+
+  const entry = modelEntry();
+  if (!entry) return;
+
+  const list = document.createElement('dl');
+  list.className = 'meta-grid';
+  const meta = entry.meta || {};
+
+  if (entry.kind === 'heuristic') {
+    addMetaRow(list, 'Type', 'Pure-math controller');
+    addMetaRow(list, 'Model file', 'None — braking and steering are rule-based');
+    addMetaRow(list, 'Parameters', 'Fixed defaults');
+  } else if (entry.kind === 'demo') {
+    addMetaRow(list, 'Type', 'GA neural policy');
+    addMetaRow(list, 'Trained on', `Level ${entry.levelId}`);
+    addMetaRow(list, 'Demo score', gateCount(meta));
+    if (Number.isFinite(meta.fitness)) {
+      addMetaRow(list, 'Training fitness', meta.fitness.toFixed(1));
+    }
+    if (Number.isFinite(meta.seed)) addMetaRow(list, 'Seed', String(meta.seed));
+    if (Number.isFinite(meta.reward)) {
+      addMetaRow(list, 'Demo run reward', meta.reward.toFixed(2));
+    }
+    if (Number.isFinite(meta.steps)) {
+      addMetaRow(
+        list,
+        'Demo run length',
+        `${meta.steps} steps${meta.crashed ? ' · crashed' : ''}`,
+      );
+    }
+  } else {
+    addMetaRow(list, 'Type', entry.kind === 'imported' ? 'Imported policy' : 'Saved policy');
+    if (Number.isFinite(meta.fitness)) {
+      addMetaRow(list, 'Fitness', meta.fitness.toFixed(1));
+    }
+    if (Number.isFinite(meta.frames)) {
+      addMetaRow(list, 'Demonstration frames', meta.frames.toLocaleString());
+    }
+    if (meta.levelName) addMetaRow(list, 'Trained on', meta.levelName);
   }
+
+  const level = selectedLevel();
+  addMetaRow(
+    list,
+    'Selected level',
+    `${selectedLevelName()} · ${level.walls.length} walls · ${level.checkpoints.length} gates`,
+  );
+  container.append(list);
 }
 
 export function setHeaderStatus(text) {
@@ -250,20 +308,12 @@ export function hideOverlay() {
 
 export function updateViewBadge() {
   const badge = document.getElementById('view-badge');
-  if (!badge) return;
-  if (state.clone.recording) {
-    badge.textContent = `Recording — ${state.clone.records.length.toLocaleString()} frames`;
-    return;
-  }
-  badge.textContent = state.view?.label || 'Ready';
+  if (badge) badge.textContent = state.view?.label || 'Ready';
 }
 
-export function updateRecBadge() {
-  const badge = document.getElementById('rec-badge');
-  if (!badge) return;
-  badge.classList.toggle('hidden', !state.clone.recording);
-  const count = document.getElementById('rec-count');
-  if (count) count.textContent = state.clone.records.length.toLocaleString();
+export function setRunPauseLabel(text) {
+  const pause = document.getElementById('run-pause');
+  if (pause) pause.textContent = text;
 }
 
 export function updateHud() {
@@ -286,105 +336,94 @@ export function updateHud() {
       : '—',
   );
   setText('hud-reward', view ? view.totalReward.toFixed(3) : '0.000');
-  setText('hud-stage', `${state.stage} · ${REWARD_STAGE_NAMES[state.stage]}`);
 }
 
-export function startManual({ recording = state.clone.recording } = {}) {
-  state.clone.recording = recording;
-  const simulation = newSimulation();
-  state.view = {
-    kind: 'manual',
-    sim: simulation,
-    agent: null,
-    agentId: null,
-    label: recording ? 'Recording manual drive' : 'Manual drive',
-    totalReward: 0,
-    ended: false,
-    running: true,
-    autoRestart: state.autoRestart,
-    restartToken: 0,
-  };
-  hideOverlay();
-  updateViewBadge();
-  updateRecBadge();
-  const pause = document.getElementById('run-pause');
-  if (pause) pause.textContent = 'Pause';
-}
+// ---------------------------------------------------------------------------
+// Run control and headless evaluation
+// ---------------------------------------------------------------------------
 
-export function startAgent(agentId) {
+export function startModel(modelId = state.modelId, { announce = true } = {}) {
+  const entry = modelEntry(modelId);
+  if (!entry) {
+    toast('That model is not available.');
+    return null;
+  }
+
   let agent;
   try {
-    agent = buildAgent(agentId);
+    agent = buildAgent(entry.id);
   } catch (error) {
     toast(`Could not load model: ${error.message}`);
-    return;
+    return null;
   }
   if (!agent) {
-    toast('That model is not available. Train or import one first.');
-    return;
+    toast('That model is not available.');
+    return null;
   }
-  const label = availableAgents().find((entry) => entry.id === agentId)?.label || 'Agent';
-  const simulation = newSimulation();
-  state.view = {
-    kind: 'agent',
-    sim: simulation,
-    agent,
-    agentId,
-    label,
-    totalReward: 0,
-    ended: false,
-    running: true,
-    autoRestart: state.autoRestart,
-    restartToken: 0,
-  };
-  hideOverlay();
-  updateViewBadge();
-  const pause = document.getElementById('run-pause');
-  if (pause) pause.textContent = 'Pause';
-  setHeaderStatus(`Running ${label}`);
-}
 
-export function startPreview(agent, label) {
-  const simulation = newSimulation();
+  state.modelId = entry.id;
   state.view = {
-    kind: 'preview',
-    sim: simulation,
+    kind: 'model',
+    sim: newSimulation(),
     agent,
-    agentId: null,
-    label,
+    modelId: entry.id,
+    label: entry.shortLabel,
     totalReward: 0,
     ended: false,
     running: true,
-    autoRestart: true,
     restartToken: 0,
   };
+
   hideOverlay();
   updateViewBadge();
+  setRunPauseLabel('Pause');
+  if (announce) {
+    setHeaderStatus(`Running ${entry.shortLabel} on ${selectedLevelName()}`);
+  }
+  return state.view;
 }
 
 export function restartCurrentView() {
   const view = state.view;
-  if (!view) {
-    startManual();
-    return;
+  startModel(view?.modelId || state.modelId);
+}
+
+export function evaluateModel(modelId, level = selectedLevel()) {
+  const entry = modelEntry(modelId);
+  if (!entry) return null;
+
+  let agent;
+  try {
+    agent = buildAgent(modelId);
+  } catch {
+    return null;
   }
-  if (view.kind === 'manual') {
-    startManual({ recording: state.clone.recording });
-    return;
+  if (!agent) return null;
+
+  const simulation = newSimulation(level);
+  let reward = 0;
+  let result = null;
+  for (let step = 0; step < simulation.config.maxSteps; step += 1) {
+    result = simulation.step(agent.act(simulation));
+    reward += result.reward;
+    if (result.terminated || result.truncated) break;
   }
-  if (view.kind === 'agent') {
-    startAgent(view.agentId);
-    return;
-  }
-  if (view.kind === 'preview') {
-    view.restartToken = (view.restartToken || 0) + 1;
-    view.sim = newSimulation(selectedLevel());
-    view.totalReward = 0;
-    view.ended = false;
-    view.running = true;
-    hideOverlay();
-    updateViewBadge();
-    return;
-  }
-  startManual();
+
+  return {
+    modelId,
+    label: entry.label,
+    shortLabel: entry.shortLabel,
+    score: simulation.score,
+    total: level.checkpoints.length,
+    steps: simulation.steps,
+    reward,
+    crashed: Boolean(result?.terminated),
+  };
+}
+
+export function compareModels(level = selectedLevel()) {
+  return availableModels()
+    .map((entry) => evaluateModel(entry.id, level))
+    .filter(Boolean)
+    .sort((a, b) => b.score - a.score || b.reward - a.reward);
 }

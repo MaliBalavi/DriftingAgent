@@ -72,20 +72,23 @@ drifting-agent levels
 
 ## Web demo
 
-A self-contained browser version lives in `docs/` and is published with GitHub
+A self-contained browser viewer lives in `docs/` and is published with GitHub
 Pages: **https://malibalavi.github.io/DriftingAgent/**
 
 It reimplements the simulator physics, ray sensors, checkpoint logic and reward
-stages in plain ES modules, with no backend and no build step:
+stages in plain ES modules, with no backend and no build step. The site only
+runs trained models — it does not train them:
 
 ![DriftingAgent browser demo](docs/preview.png)
 
-- drive manually with WASD / arrow keys;
-- watch the pure-math driver or the bundled neural demo policy;
-- train a GA or a behaviour-cloning model directly in the browser — models are
-  kept in `localStorage` and can be exported/imported as JSON;
-- upload any level JSON produced by `drifting-agent editor`; uploaded levels
-  are also used when GA training rotates over the available tracks.
+- choose any model and any level independently;
+- bundled entries include one GA demo policy per level (labelled with the level
+  it was trained on) plus the pure-math wall-clearance driver;
+- pause, restart, switch between fit/follow cameras and show sensor rays;
+- import and export policy JSON, and compare every available model on the
+  selected level;
+- upload any level JSON produced by `drifting-agent editor` to try it in the
+  browser for the current session.
 
 Run it locally:
 
@@ -94,11 +97,15 @@ python -m http.server --directory docs
 # open http://localhost:8000
 ```
 
-PPO is not trainable in the browser: use the Python CLI
-(`drifting-agent ppo train …`) and watch the result with `drifting-agent ppo run`.
+Training stays in the Python package: `drifting-agent ga`,
+`drifting-agent ppo train` (Stable-Baselines3) and `drifting-agent supervised`
+(behaviour cloning). The bundled demo policies are regenerated with
+`node tools/train_web_demos.mjs`, a seed sweep over the four bundled levels.
 
-The bundled demo policies are regenerated with
-`node tools/train_web_demos.mjs` (a seed sweep over the four bundled levels).
+Levels created with `drifting-agent editor` are saved into
+`src/drifting_agent/data/levels/`, so Python training and evaluation see them
+immediately. The website ships a static snapshot of those levels; use the level
+upload control (or rebuild `docs/js/levels.js`) to view a new track there.
 
 ## Command reference
 

@@ -1,60 +1,34 @@
-// Main browser entry point: simulation loop, rendering, input and UI wiring.
+// Main browser entry point: simulation loop, rendering and viewer controls.
 
 import { createRenderer } from './renderer.js';
 import { downloadJSON, readTextFile, saveSavedModels } from './store.js';
 import { Level } from './world.js';
 import { PolicyNet } from './agents.js';
 import {
-  getDemoEntry,
+  compareModels,
   hideOverlay,
-  newSimulation,
-  populateAgentSelect,
+  modelEntry,
   populateLevelSelect,
+  populateModelSelect,
   restartCurrentView,
   selectedLevel,
   selectedLevelName,
   setHeaderStatus,
+  setRunPauseLabel,
   showOverlay,
-  startAgent,
-  startManual,
+  startModel,
   state,
   toast,
-  updateHeuristicTuningVisibility,
   updateHud,
-  updateRecBadge,
+  updateModelInfo,
   updateViewBadge,
 } from './shared.js';
-import {
-  autoRecord,
-  clearRecords,
-  drawCloneChart,
-  drawGAChart,
-  pushRecord,
-  startCloneTraining,
-  startGATraining,
-  startRecording,
-  stopCloneTraining,
-  stopGATraining,
-  stopRecording,
-  updateCloneUI,
-  updateGAUI,
-  updateRecordStats,
-} from './training.js';
 
 const canvas = document.getElementById('view');
 const render = createRenderer(canvas);
 const STEP_MS = 1000 / 60;
-const GAME_KEYS = new Set([
-  'KeyW',
-  'KeyA',
-  'KeyS',
-  'KeyD',
-  'ArrowUp',
-  'ArrowDown',
-  'ArrowLeft',
-  'ArrowRight',
-  'Space',
-]);
+const COMPARE_HINT =
+  'Run a headless comparison to see how every model scores on the selected level.';
 
 // ---------------------------------------------------------------------------
 // Input
@@ -70,56 +44,19 @@ function isTypingTarget(target) {
   );
 }
 
-function actionFromKeys() {
-  return [
-    state.keys.has('KeyW') || state.keys.has('ArrowUp'),
-    state.keys.has('KeyS') || state.keys.has('ArrowDown') || state.keys.has('Space'),
-    state.keys.has('KeyA') || state.keys.has('ArrowLeft'),
-    state.keys.has('KeyD') || state.keys.has('ArrowRight'),
-  ];
-}
-
-function restartRun() {
-  restartCurrentView();
-  state.keys.clear();
-  hideOverlay();
-  setHeaderStatus(state.view?.kind === 'manual' ? 'Manual drive' : 'Simulator ready');
-}
-
-function startDriving() {
-  startManual({ recording: state.clone.recording });
-  state.keys.clear();
-  hideOverlay();
-  setHeaderStatus(state.clone.recording ? 'Recording manual drive' : 'Manual drive');
-}
-
 window.addEventListener('keydown', (event) => {
   if (isTypingTarget(event.target)) return;
-  const onButton =
-    event.target instanceof HTMLElement && event.target.tagName === 'BUTTON';
-  if (onButton && (event.code === 'Space' || event.code === 'Enter')) return;
-
-  if (GAME_KEYS.has(event.code)) {
-    event.preventDefault();
-    state.keys.add(event.code);
-    return;
-  }
-  if (event.code === 'KeyR' && !event.repeat) {
-    event.preventDefault();
-    restartRun();
-  }
-});
-
-window.addEventListener('keyup', (event) => {
-  state.keys.delete(event.code);
+  if (event.code !== 'KeyR' || event.repeat) return;
+  event.preventDefault();
+  restartCurrentView();
 });
 
 window.addEventListener('blur', () => {
-  state.keys.clear();
+  lastTime = performance.now();
+  accumulator = 0;
 });
 
 document.addEventListener('visibilitychange', () => {
-  state.keys.clear();
   lastTime = performance.now();
   accumulator = 0;
 });
@@ -128,64 +65,38 @@ document.addEventListener('visibilitychange', () => {
 // Simulation loop
 // ---------------------------------------------------------------------------
 
+function setRunResult(text) {
+  const target = document.getElementById('run-result');
+  if (!target) return;
+  target.textContent = text;
+  target.classList.remove('muted');
+}
+
+function runSummary(view) {
+  const simulation = view.sim;
+  const gates = simulation.level.checkpoints.length;
+  return `${simulation.score}/${gates} gates · ${simulation.steps} steps · reward ${view.totalReward.toFixed(3)}`;
+}
+
 function finishRun(view, result) {
   view.running = false;
   view.ended = true;
 
-  const simulation = view.sim;
-  const gates = simulation.level.checkpoints.length;
-  const summary = `${simulation.score}/${gates} gates · ${simulation.steps} steps · reward ${view.totalReward.toFixed(2)}`;
   const crashed = Boolean(result?.terminated);
-
-  if (view.kind === 'preview') {
-    view.sim = newSimulation();
-    view.totalReward = 0;
-    view.ended = false;
-    view.running = true;
-    return;
-  }
-
-  if (view.kind === 'manual' && state.autoRestart) {
-    showOverlay(crashed ? 'Crashed' : 'Run complete', `${summary} — restarting…`);
-    window.setTimeout(() => {
-      if (state.view === view) startDriving();
-    }, 650);
-    return;
-  }
-
-  if (view.kind === 'manual' && state.clone.recording) {
-    stopRecording();
-    toast('Recording stopped after the crash — press Record to continue.');
-  }
-
   const title = crashed ? 'Crashed' : 'Run complete';
-  showOverlay(
-    title,
-    `${summary}. Press R or click restart to run again.`,
-  );
-  setHeaderStatus(title);
+  const summary = runSummary(view);
 
-  if (view.kind === 'agent') {
-    const target = document.getElementById('run-result');
-    if (target) {
-      target.textContent = `${crashed ? 'Crashed' : 'Completed'} — ${summary}.`;
-    }
-  }
+  showOverlay(title, `${summary}. Press R or click restart to run again.`);
+  setHeaderStatus(title);
+  setRunResult(`${title} — ${summary}.`);
+  setRunPauseLabel('Run again');
 }
 
 function tick() {
   const view = state.view;
   if (!view || !view.running) return;
 
-  let action;
-  if (view.kind === 'manual') {
-    action = actionFromKeys();
-    if (state.clone.recording) pushRecord(view.sim.lastObservation, action);
-  } else {
-    action = view.agent.act(view.sim);
-  }
-
-  const result = view.sim.step(action);
+  const result = view.sim.step(view.agent.act(view.sim));
   view.totalReward += result.reward;
 
   if (result.terminated || result.truncated) finishRun(view, result);
@@ -222,15 +133,8 @@ function frame(now) {
     lastHudUpdate = now;
     updateHud();
     updateViewBadge();
-    if (state.view?.kind === 'agent' && state.view.running) {
-      const target = document.getElementById('run-result');
-      if (target) {
-        const view = state.view;
-        const total = view.sim.level.checkpoints.length;
-        target.textContent =
-          `Running ${view.label} — ${view.sim.score}/${total} gates · ` +
-          `${view.sim.steps} steps · reward ${view.totalReward.toFixed(2)}`;
-      }
+    if (state.view?.running) {
+      setRunResult(`Running ${state.view.label} — ${runSummary(state.view)}`);
     }
   }
 }
@@ -251,16 +155,6 @@ function activateTab(name) {
   for (const panel of document.querySelectorAll('.tab-panel')) {
     panel.classList.toggle('active', panel.id === `panel-${name}`);
   }
-  if (name === 'run') populateAgentSelect();
-  if (name === 'ga') {
-    drawGAChart();
-    updateGAUI();
-  }
-  if (name === 'clone') {
-    drawCloneChart();
-    updateRecordStats();
-    updateCloneUI();
-  }
 }
 
 for (const tab of tabs) {
@@ -268,28 +162,48 @@ for (const tab of tabs) {
 }
 
 // ---------------------------------------------------------------------------
-// Controls
+// Run controls
 // ---------------------------------------------------------------------------
 
 const levelSelect = document.getElementById('level-select');
 const cameraSelect = document.getElementById('camera-select');
 const raysToggle = document.getElementById('rays-toggle');
-const autoRestartToggle = document.getElementById('auto-restart');
-const stageSelect = document.getElementById('stage-select');
-const agentSelect = document.getElementById('agent-select');
+const modelSelect = document.getElementById('model-select');
+
+function startSelectedModel() {
+  const view = startModel(state.modelId);
+  if (view) setRunResult(`Running ${view.label} — ${runSummary(view)}`);
+  return view;
+}
+
+function clearCompare(message = COMPARE_HINT) {
+  const output = document.getElementById('compare-output');
+  if (!output) return;
+  output.replaceChildren();
+  output.textContent = message;
+  output.classList.add('muted');
+}
 
 levelSelect.addEventListener('change', () => {
   state.levelId = levelSelect.value;
-  populateAgentSelect();
-  if (state.view?.kind === 'preview' && (state.ga.running || state.clone.running)) {
-    state.view.sim = newSimulation(selectedLevel());
-    state.view.totalReward = 0;
-    state.view.ended = false;
-    state.view.running = true;
-  } else {
-    restartRun();
+  updateModelInfo();
+  clearCompare();
+  const view = startModel(state.modelId, { announce: false });
+  if (view) {
+    setRunResult(`Running ${view.label} — ${runSummary(view)}`);
+    setHeaderStatus(`Running ${view.label} on ${selectedLevelName()}`);
   }
-  setHeaderStatus(`Level: ${selectedLevelName()}`);
+});
+
+modelSelect.addEventListener('change', () => {
+  state.modelId = modelSelect.value;
+  updateModelInfo();
+  clearCompare();
+  const view = startModel(state.modelId, { announce: false });
+  if (view) {
+    setRunResult(`Running ${view.label} — ${runSummary(view)}`);
+    setHeaderStatus(`Running ${view.label} on ${selectedLevelName()}`);
+  }
 });
 
 cameraSelect.addEventListener('change', () => {
@@ -300,75 +214,38 @@ raysToggle.addEventListener('change', () => {
   state.showRays = raysToggle.checked;
 });
 
-autoRestartToggle.addEventListener('change', () => {
-  state.autoRestart = autoRestartToggle.checked;
-});
-
-stageSelect.addEventListener('change', () => {
-  state.stage = Number.parseInt(stageSelect.value, 10) || 0;
-  updateHud();
-  if (state.view?.kind === 'preview') {
-    state.view.sim = newSimulation(selectedLevel());
-    state.view.totalReward = 0;
-    state.view.ended = false;
-    state.view.running = true;
-  } else {
-    restartRun();
-  }
-});
-
-agentSelect.addEventListener('change', updateHeuristicTuningVisibility);
+function restartRun() {
+  restartCurrentView();
+  hideOverlay();
+  const view = state.view;
+  if (!view) return;
+  setRunResult(`Running ${view.label} — ${runSummary(view)}`);
+  setHeaderStatus(`Running ${view.label} on ${selectedLevelName()}`);
+}
 
 document.getElementById('reset-button').addEventListener('click', restartRun);
 document.getElementById('overlay-restart').addEventListener('click', restartRun);
-document.getElementById('play-start').addEventListener('click', startDriving);
-
-document.getElementById('run-start').addEventListener('click', () => {
-  startAgent(agentSelect.value);
-  const target = document.getElementById('run-result');
-  if (target) target.textContent = 'Running…';
-});
+document.getElementById('run-start').addEventListener('click', startSelectedModel);
 
 document.getElementById('run-pause').addEventListener('click', (event) => {
   const view = state.view;
   if (!view) return;
+
   if (view.ended) {
     restartRun();
-    event.currentTarget.textContent = 'Pause';
     return;
   }
+
   view.running = !view.running;
   event.currentTarget.textContent = view.running ? 'Pause' : 'Resume';
-  setHeaderStatus(view.running ? view.label || 'Running' : 'Paused');
+  if (view.running) {
+    setHeaderStatus(`Running ${view.label} on ${selectedLevelName()}`);
+    setRunResult(`Running ${view.label} — ${runSummary(view)}`);
+  } else {
+    setHeaderStatus(`Paused — ${view.label}`);
+    setRunResult(`Paused — ${view.label} · ${runSummary(view)}`);
+  }
 });
-
-// ---------------------------------------------------------------------------
-// Heuristic sliders
-// ---------------------------------------------------------------------------
-
-const sliders = [
-  { input: 'hm', output: 'hm-out', digits: 0 },
-  { input: 'hsg', output: 'hsg-out', digits: 1 },
-  { input: 'hl', output: 'hl-out', digits: 0 },
-  { input: 'hww', output: 'hww-out', digits: 1 },
-  { input: 'hgw', output: 'hgw-out', digits: 1 },
-];
-
-function updateSliderOutput({ input, output, digits }) {
-  const element = document.getElementById(input);
-  const target = document.getElementById(output);
-  if (element && target) target.textContent = Number(element.value).toFixed(digits);
-}
-
-for (const slider of sliders) {
-  const element = document.getElementById(slider.input);
-  if (!element) continue;
-  updateSliderOutput(slider);
-  element.addEventListener('input', () => updateSliderOutput(slider));
-  element.addEventListener('change', () => {
-    if (state.view?.agentId === 'heuristic') restartRun();
-  });
-}
 
 // ---------------------------------------------------------------------------
 // Model import / export
@@ -381,43 +258,26 @@ function sanitiseName(name) {
     .replace(/^-+|-+$/g, '') || 'model';
 }
 
-function selectedModel() {
-  const id = agentSelect.value;
-  if (id === 'demo') {
-    const demo = getDemoEntry();
-    return demo
-      ? {
-          name: `demo-level-${demo.levelId}`,
-          model: demo.model,
-          meta: demo.meta || {},
-        }
-      : null;
-  }
-  if (id === 'ga' && state.saved.ga) {
-    return {
-      name: 'ga-best',
-      model: state.saved.ga.model,
-      meta: state.saved.ga.meta || {},
-    };
-  }
-  if (id === 'clone' && state.saved.clone) {
-    return {
-      name: 'behaviour-clone',
-      model: state.saved.clone.model,
-      meta: state.saved.clone.meta || {},
-    };
-  }
-  if (id.startsWith('imported:')) {
-    const entry = state.saved.imported[Number(id.split(':')[1])];
-    return entry ? { name: entry.name, model: entry.model, meta: entry.meta || {} } : null;
-  }
-  return null;
+function selectedModelPayload() {
+  const entry = modelEntry();
+  if (!entry?.model) return null;
+  const name =
+    entry.kind === 'demo'
+      ? `demo-level-${entry.levelId}`
+      : entry.id === 'ga'
+        ? 'ga-model'
+        : entry.id === 'clone'
+          ? 'imitation-model'
+          : entry.kind === 'imported'
+            ? entry.name
+            : 'model';
+  return { name, model: entry.model, meta: entry.meta || {} };
 }
 
 document.getElementById('model-export').addEventListener('click', () => {
-  const payload = selectedModel();
+  const payload = selectedModelPayload();
   if (!payload) {
-    toast('Select a neural agent to export. The pure-math driver has no model file.');
+    toast('Select a neural model to export. The pure-math driver has no model file.');
     return;
   }
   downloadJSON(`driftingagent-${sanitiseName(payload.name)}`, {
@@ -439,6 +299,7 @@ modelImportInput.addEventListener('change', async () => {
     const modelData = data && data.model ? data.model : data;
     PolicyNet.fromJSON(modelData);
     const name = data?.name || file.name.replace(/\.json$/i, '');
+    const id = `imported:${state.saved.imported.length}`;
     state.saved.imported.push({
       name,
       model: modelData,
@@ -447,9 +308,14 @@ modelImportInput.addEventListener('change', async () => {
     if (!saveSavedModels(state.saved)) {
       toast('Model imported, but localStorage could not save it.');
     }
-    populateAgentSelect();
-    agentSelect.value = `imported:${state.saved.imported.length - 1}`;
-    updateHeuristicTuningVisibility();
+    state.modelId = id;
+    populateModelSelect();
+    clearCompare();
+    const view = startModel(id, { announce: false });
+    if (view) {
+      setRunResult(`Running ${view.label} — ${runSummary(view)}`);
+      setHeaderStatus(`Running ${view.label} on ${selectedLevelName()}`);
+    }
     toast(`Imported model “${name}”.`);
   } catch (error) {
     toast(`Could not import model: ${error.message}`);
@@ -479,11 +345,15 @@ levelUploadInput.addEventListener('change', async () => {
     state.levels.push({ id, label, level, source: 'uploaded' });
     state.levelId = id;
     populateLevelSelect();
-    populateAgentSelect();
-    restartRun();
+    updateModelInfo();
+    clearCompare();
+    const view = startModel(state.modelId, { announce: false });
+    if (view) {
+      setRunResult(`Running ${view.label} — ${runSummary(view)}`);
+      setHeaderStatus(`Running ${view.label} on ${selectedLevelName()}`);
+    }
     toast(
-      `Loaded “${label}” — ${level.walls.length} walls, ${level.checkpoints.length} gates. ` +
-        'It is available to GA training too.',
+      `Loaded “${label}” — ${level.walls.length} walls, ${level.checkpoints.length} gates.`,
     );
   } catch (error) {
     toast(`Could not load level: ${error.message}`);
@@ -491,69 +361,87 @@ levelUploadInput.addEventListener('change', async () => {
 });
 
 // ---------------------------------------------------------------------------
-// Training panels
+// Headless comparison
 // ---------------------------------------------------------------------------
 
-document.getElementById('ga-start').addEventListener('click', () => {
-  if (state.clone.recording) stopRecording();
-  startGATraining();
-});
+function renderComparison(results) {
+  const output = document.getElementById('compare-output');
+  if (!output) return;
+  output.replaceChildren();
+  output.classList.remove('muted');
 
-document.getElementById('ga-stop').addEventListener('click', stopGATraining);
-
-document.getElementById('ga-use').addEventListener('click', () => {
-  if (!state.ga.bestModel) {
-    toast('Run GA training first.');
+  if (!results.length) {
+    output.textContent = 'No models available to compare.';
+    output.classList.add('muted');
     return;
   }
-  const previous = state.saved.ga?.meta || {};
-  state.saved.ga = {
-    model: state.ga.bestModel.toJSON(),
-    meta: {
-      ...previous,
-      fitness: state.ga.bestFitness,
-      levelId: state.levelId,
-      levelName: selectedLevelName(),
-      date: Date.now(),
-    },
-  };
-  saveSavedModels(state.saved);
-  populateAgentSelect();
-  agentSelect.value = 'ga';
-  updateHeuristicTuningVisibility();
-  activateTab('run');
-  startAgent('ga');
-  toast('Using the GA best model.');
-});
 
-document.getElementById('rec-start').addEventListener('click', startRecording);
-document.getElementById('rec-stop').addEventListener('click', stopRecording);
-document.getElementById('auto-record').addEventListener('click', autoRecord);
-document.getElementById('clear-records').addEventListener('click', clearRecords);
+  const title = document.createElement('div');
+  title.className = 'compare-title';
+  title.textContent = `All models on ${selectedLevelName()}`;
 
-document.getElementById('clone-train').addEventListener('click', () => {
-  if (state.clone.recording) stopRecording();
-  startCloneTraining();
-});
+  const table = document.createElement('table');
+  table.className = 'compare-table';
 
-document.getElementById('clone-stop').addEventListener('click', stopCloneTraining);
-
-document.getElementById('clone-use').addEventListener('click', () => {
-  if (!state.clone.model) {
-    toast('Train a clone first.');
-    return;
+  const head = document.createElement('thead');
+  const headRow = document.createElement('tr');
+  for (const text of ['Model', 'Gates', 'Steps', 'Reward', 'Result']) {
+    const th = document.createElement('th');
+    th.scope = 'col';
+    th.textContent = text;
+    headRow.append(th);
   }
-  state.saved.clone = {
-    model: state.clone.model.toJSON(),
-    meta: state.clone.meta || {},
-  };
-  saveSavedModels(state.saved);
-  populateAgentSelect();
-  agentSelect.value = 'clone';
-  updateHeuristicTuningVisibility();
-  activateTab('run');
-  startAgent('clone');
-  toast('Using the behaviour-clone model.');
+  head.append(headRow);
+
+  const body = document.createElement('tbody');
+  for (const result of results) {
+    const row = document.createElement('tr');
+    if (result.modelId === state.modelId) row.classList.add('selected');
+    const cells = [
+      result.shortLabel,
+      `${result.score}/${result.total}`,
+      String(result.steps),
+      result.reward.toFixed(2),
+      result.crashed ? 'Crashed' : 'Completed',
+    ];
+    cells.forEach((value, index) => {
+      const cell = document.createElement(index === 0 ? 'th' : 'td');
+      if (index === 0) {
+        cell.scope = 'row';
+        cell.title = result.label;
+      }
+      cell.textContent = value;
+      row.append(cell);
+    });
+    body.append(row);
+  }
+
+  table.append(head, body);
+  output.append(title, table);
+}
+
+document.getElementById('compare-button').addEventListener('click', (event) => {
+  const button = event.currentTarget;
+  const output = document.getElementById('compare-output');
+  button.disabled = true;
+  if (output) {
+    output.replaceChildren();
+    output.textContent = 'Running every model on this level…';
+    output.classList.remove('muted');
+  }
+
+  window.setTimeout(() => {
+    try {
+      renderComparison(compareModels());
+    } catch (error) {
+      if (output) {
+        output.textContent = `Comparison failed: ${error.message}`;
+        output.classList.add('muted');
+      }
+    } finally {
+      button.disabled = false;
+    }
+  }, 40);
 });
 
 // ---------------------------------------------------------------------------
@@ -561,13 +449,14 @@ document.getElementById('clone-use').addEventListener('click', () => {
 // ---------------------------------------------------------------------------
 
 populateLevelSelect();
-populateAgentSelect();
-updateCloneUI();
-updateGAUI();
-updateRecordStats();
-drawGAChart();
-drawCloneChart();
-startDriving();
+populateModelSelect();
+const initialView = startModel(state.modelId, { announce: false });
+if (initialView) {
+  setRunResult(`Running ${initialView.label} — ${runSummary(initialView)}`);
+  setHeaderStatus(`Running ${initialView.label} on ${selectedLevelName()}`);
+}
+updateModelInfo();
 updateHud();
-setHeaderStatus('Simulator ready');
+updateViewBadge();
+setRunPauseLabel('Pause');
 requestAnimationFrame(frame);
